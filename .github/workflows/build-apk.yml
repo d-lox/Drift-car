@@ -49,17 +49,29 @@ jobs:
           cache-dependency-path: tools/requirements.txt
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK platform and build tools
         run: |
           set -euo pipefail
+          # GitHub's ubuntu runners already ship with the Android SDK; the old
+          # android-actions/setup-android action fails because its "tools"
+          # package no longer exists, so use the preinstalled command line tools.
+          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+            export ANDROID_HOME=/usr/local/lib/android/sdk
+          fi
+          if ! command -v sdkmanager >/dev/null 2>&1; then
+            SDK_BIN="$(dirname "$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)")"
+            export PATH="$SDK_BIN:$PATH"
+            echo "$SDK_BIN" >> "$GITHUB_PATH"
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "sdkmanager=$(command -v sdkmanager)"
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           AVAILABLE=$(sdkmanager --list 2>/dev/null || true)
           PKGS=()
@@ -78,7 +90,6 @@ jobs:
             echo "Installing: ${PKGS[*]}"
             sdkmanager "${PKGS[@]}"
           fi
-          echo "ANDROID_HOME=$ANDROID_HOME"
           ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" 2>/dev/null || true
 
       - name: Install Python dependencies
