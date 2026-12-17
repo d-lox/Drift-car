@@ -1,0 +1,11 @@
+{
+  "appId": "com.dlox.driftcar",
+  "appName": "Drift Car",
+  "webDir": "dist",
+  "backgroundColor": "#0d1b2a",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

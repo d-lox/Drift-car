@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0b1a2a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Drift Car</title>
+  </head>
+  <body>
+    <div id="app" data-state="menu">
+      <canvas id="game"></canvas>
+
+      <!-- In-game HUD -->
+      <div id="hud" aria-hidden="true">
+        <div class="hud-top-left">
+          <div class="stat score-panel">
+            <span class="stat-label">SCORE</span>
+            <span id="score" class="stat-value">0</span>
+            <span class="stat-best">BEST <b id="best">0</b></span>
+          </div>
+          <div id="drift-pill" class="drift-pill">DRIFT +<span id="drift-pill-value">0</span></div>
+        </div>
+
+        <div id="drift-banner" class="drift-banner">
+          <div class="drift-head">
+            <span class="drift-word">DRIFT</span>
+            <span id="drift-mult" class="drift-mult">×1.0</span>
+          </div>
+          <div class="drift-points">
+            <span id="drift-pending">0</span><span class="drift-target">/ 500 BANK</span>
+          </div>
+          <div class="drift-bar"><div id="drift-bar-fill"></div></div>
+          <div id="drift-hint" class="drift-hint">LINK ANOTHER DRIFT TO BANK</div>
+        </div>
+
+        <div class="hud-top-right">
+          <button id="btn-reset" class="icon-btn" type="button" aria-label="Back on road" title="Back on road (R)">
+            ⟲
+          </button>
+          <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound" title="Sound (M)">
+            🔊
+          </button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause" title="Pause (P)">II</button>
+        </div>
+
+        <div class="speedo">
+          <div class="speed-row">
+            <span id="speed" class="speed-value">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="rpm-bar"><div id="rpm-fill"></div></div>
+          <div class="speed-meta">
+            <span class="gear-badge" id="gear">N</span>
+            <span class="meta-sep">•</span>
+            <span id="distance">0 m</span>
+          </div>
+        </div>
+
+        <div id="toast" class="toast"></div>
+        <div id="crash-flash" class="crash-flash"></div>
+        <div class="rotate-note">Rotate your phone to landscape for the best view</div>
+      </div>
+
+      <!-- On-screen touch pedals -->
+      <div id="touch-controls">
+        <div class="tc-left">
+          <button id="btn-left" class="touch-btn steer" type="button" aria-label="Steer left">◀</button>
+          <button id="btn-right" class="touch-btn steer" type="button" aria-label="Steer right">▶</button>
+        </div>
+        <div class="tc-right">
+          <button id="btn-handbrake" class="touch-btn handbrake" type="button" aria-label="Handbrake">
+            <span>DRIFT</span>
+          </button>
+          <button id="btn-brake" class="touch-btn brake" type="button" aria-label="Brake">
+            <span>BRAKE</span>
+          </button>
+          <button id="btn-throttle" class="touch-btn throttle" type="button" aria-label="Throttle">
+            <span>GAS</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Start screen -->
+      <div id="start-screen" class="overlay start-overlay">
+        <div class="panel start-panel">
+          <img class="start-logo" src="./branding/logo.png" alt="Drift Car logo" draggable="false" />
+          <div class="start-copy">
+            <h1 class="title">DRIFT <span>CAR</span></h1>
+            <p class="tagline">Endless city. No game over. Pure drift.</p>
+            <button id="btn-play" class="primary-btn" type="button">START ENGINE</button>
+            <div class="best-chip">BEST SCORE <b id="start-best">0</b></div>
+            <div class="hints">
+              <div class="hint-row desktop-hint">
+                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive &nbsp;·&nbsp; <kbd>SPACE</kbd> handbrake
+                &nbsp;·&nbsp; <kbd>R</kbd> back on road &nbsp;·&nbsp; <kbd>P</kbd> pause
+              </div>
+              <div class="hint-row touch-hint">
+                <span><b>◀ ▶</b> steer</span> &nbsp;·&nbsp; <span><b>GAS / BRAKE</b> pedals</span> &nbsp;·&nbsp;
+                <span><b>DRIFT</b> = handbrake</span>
+              </div>
+              <div class="hint-tip">
+                Tip: tap <b>DRIFT</b> while turning at speed, then hold the slide and counter-steer to collect points.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause screen -->
+      <div id="pause-screen" class="overlay pause-overlay">
+        <div class="panel pause-panel">
+          <div class="pause-kicker">PAUSED</div>
+          <h2 class="pause-title">TAKE A BREATHER</h2>
+          <div class="pause-stats">
+            <div><span>SCORE</span><b id="pause-score">0</b></div>
+            <div><span>DISTANCE</span><b id="pause-distance">0 m</b></div>
+          </div>
+          <div class="pause-actions">
+            <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+            <button id="btn-restart" class="ghost-btn" type="button">NEW RUN</button>
+            <button id="btn-pause-sound" class="ghost-btn" type="button">Sound: ON</button>
+          </div>
+          <p class="pause-note">The road never ends, so there is no game over — crash, spin out, keep drifting.</p>
+        </div>
+      </div>
+
+      <!-- WebGL failure fallback -->
+      <div id="error-screen" class="overlay error-overlay">
+        <div class="panel">
+          <h2>Could not start the 3D engine</h2>
+          <p>Please make sure WebGL / hardware acceleration is enabled and reopen the app.</p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

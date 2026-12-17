@@ -1,0 +1,17 @@
+node_modules/
+dist/
+android/
+.DS_Store
+*.log
+*.jks
+*.keystore
+*.b64
+*.apk
+*.aab
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

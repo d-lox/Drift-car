@@ -1,0 +1,208 @@
+name: Build Android APK
+
+# Every push to main produces a fresh, signed, installable APK as a workflow
+# artifact. The APK is always signed with the same release keystore and gets a
+# higher versionCode on every build, so installing a newer artifact over an
+# older one updates the app in place and keeps all saved data (best score).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  PYTHON_VERSION: '3.12'
+  JAVA_VERSION: '21'
+  APP_ID: com.dlox.driftcar
+  # SHA-256 of the public certificate half of the Drift Car release keystore.
+  # Not a secret: it lets CI prove the APK was signed with OUR key, not a debug key.
+  EXPECTED_CERT_SHA256: '10f82eb541beae1a5042f5301fa5bfab958b3bc8db647794059d417b6749a9ff'
+
+jobs:
+  build-apk:
+    name: Build signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: tools/requirements.txt
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform and build tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          AVAILABLE=$(sdkmanager --list 2>/dev/null || true)
+          PKGS=()
+          if grep -q 'platforms;android-37' <<<"$AVAILABLE"; then
+            PKGS+=("platforms;android-37")
+          else
+            echo "platforms;android-37 not listed by sdkmanager; Gradle will resolve it"
+          fi
+          BT=$(grep -oE 'build-tools;3[67]\.[0-9.]+' <<<"$AVAILABLE" | sort -V | tail -n 1 || true)
+          if [ -n "$BT" ]; then
+            PKGS+=("$BT")
+          else
+            echo "No 36/37 build-tools listed; Gradle will use its default"
+          fi
+          if [ "${#PKGS[@]}" -gt 0 ]; then
+            echo "Installing: ${PKGS[*]}"
+            sdkmanager "${PKGS[@]}"
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools" 2>/dev/null || true
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tools/requirements.txt
+
+      - name: Generate sound effects and brand artwork (Python)
+        run: python tools/drift.py assets
+
+      - name: Run Python physics and asset checks
+        run: python tools/drift.py check
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      - name: Run JavaScript tests (physics, world, scoring, collisions, 3D assets)
+        run: npm test
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Add Capacitor Android platform
+        run: npx cap add android
+
+      - name: Decode release keystore from secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/drift-car-release.jks"
+          chmod 600 "$RUNNER_TEMP/drift-car-release.jks"
+          test -s "$RUNNER_TEMP/drift-car-release.jks"
+          echo "Release keystore decoded: $(stat -c%s "$RUNNER_TEMP/drift-car-release.jks") bytes"
+
+      - name: Compute version code and name
+        id: version
+        run: |
+          CODE=$(( ${{ github.run_number }} * 1000 + ${{ github.run_attempt }} ))
+          NAME="1.0.${{ github.run_number }}"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "Release version: $NAME (versionCode $CODE)"
+
+      - name: Configure Android project (app id, version, signing, landscape, icons)
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DRIFT_KEYSTORE_PATH: ${{ runner.temp }}/drift-car-release.jks
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "::error::Signing secrets are missing (ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_PASSWORD / ANDROID_KEY_ALIAS)"
+            exit 1
+          fi
+          export DRIFT_KEYSTORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          export DRIFT_KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
+          export DRIFT_KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          python tools/configure_android.py \
+            --version-code "${{ steps.version.outputs.code }}" \
+            --version-name "${{ steps.version.outputs.name }}"
+
+      - name: Sync Capacitor (web bundle + plugins)
+        run: npx cap sync android
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build signed release APK
+        env:
+          DRIFT_KEYSTORE_PATH: ${{ runner.temp }}/drift-car-release.jks
+          DRIFT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DRIFT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DRIFT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK signature, app id and version
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::APK not found at $APK"; ls -R android/app/build/outputs || true; exit 1; }
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          echo "Using build-tools: $BUILD_TOOLS"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee apksigner.txt
+          grep -q "Verifies" apksigner.txt
+          if ! grep -qi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" apksigner.txt; then
+            echo "::error::APK was NOT signed with the Drift Car release keystore"
+            exit 1
+          fi
+          "$BUILD_TOOLS/aapt2" dump badging "$APK" > apk-badging.txt
+          grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:|^launchable-activity:" apk-badging.txt
+          grep -q "name='$APP_ID'" apk-badging.txt
+          grep -q "versionCode='${{ steps.version.outputs.code }}'" apk-badging.txt
+          grep -q "versionName='${{ steps.version.outputs.name }}'" apk-badging.txt
+          mkdir -p release
+          cp "$APK" "release/DriftCar-v${{ steps.version.outputs.name }}.apk"
+          sha256sum release/*.apk | tee release/SHA256SUMS.txt
+          ls -lh release/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftCar-v${{ steps.version.outputs.name }}
+          path: |
+            release/*.apk
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Write build summary
+        if: success()
+        run: |
+          {
+            echo "## Drift Car APK is ready"
+            echo ""
+            echo "- **Version:** \`${{ steps.version.outputs.name }}\` (versionCode \`${{ steps.version.outputs.code }}\`)"
+            echo "- **Artifact:** \`DriftCar-v${{ steps.version.outputs.name }}\` (download it from the Artifacts section of this run)"
+            echo "- **App id:** \`${{ env.APP_ID }}\`"
+            echo "- **Signing:** release keystore, verified with \`apksigner\` (updates install over older builds and keep saved data)"
+            echo "- **Web build:** rebuilt with \`npm run build\` and synced via \`npx cap sync android\`"
+          } >> "$GITHUB_STEP_SUMMARY"
