@@ -1,81 +1,105 @@
-// Kerb / wall collision for the endless corridor.
+// Collision helpers for Apex GP.
 //
-// The player can roam the full asphalt width (ROAD.corridorHalf each side of
-// the centreline). Touching the edge never ends the run: the wall pushes the
-// car back, bounces it away, scrubs speed, kicks the nose toward the road and
-// reports an impact so the caller can add sparks, shake, sound and spin.
+// There is no game over: barriers push and bounce the car back onto the
+// circuit (losing some speed), and cars nudge each other apart.
 
-import { ROAD } from './world.js';
+export const WALL_CLEARANCE = 0.95; // distance from centreline where the body touches the barrier
+export const CAR_HALF_WIDTH = 1.0;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-
-const BOUNCE = 0.26;
-const IMPACT_SCRUB = 0.028;
-const YAW_KICK = 0.05;
-const SCRAPE_LONG_DRAG = 1.35;
-const SCRAPE_LAT_DRAG = 6.0;
-const SCRAPE_ALIGN = 3.0;
-const YAW_DAMP_ON_WALL = 4.0;
-const CRASH_THRESHOLD = 2.0;
 
 /**
- * Mutates `physics` if it is outside the drivable corridor, using the road
- * frame from `world.nearest()`.
- * @returns {{scraping:boolean, side:number, impact:number, crash:object|null, lateral:number}}
+ * Keep a car inside the circuit barriers.
+ * Works on any object with x, z, vx, vz, omega (and optionally yaw).
+ * Returns { hit, impact, lateral, limit, index, s } or null when no wall exists.
  */
-export function resolveCorridor(physics, near, dt) {
-  const side = near.lateral >= 0 ? 1 : -1;
-  const lat = near.lateral;
-  const limit = ROAD.corridorHalf;
+export function resolveWalls(state, track, hint = -1) {
+  if (!track || !track.barrier) return null;
+  let loc = track.locate(state.x, state.z, hint);
+  const limit = Math.max(track.halfWidth + 0.8, track.barrier - WALL_CLEARANCE);
+  const lat = loc.lateral;
+  if (Math.abs(lat) <= limit) return { hit: false, impact: 0, lateral: lat, limit, index: loc.index, s: loc.s, y: loc.y };
 
-  if (Math.abs(lat) <= limit) {
-    return { scraping: false, side, impact: 0, crash: null, lateral: lat };
+  const side = Math.sign(lat); // +1 right wall, -1 left wall
+  const rx = track.rx[loc.index];
+  const rz = track.rz[loc.index];
+  const over = Math.abs(lat) - limit;
+
+  // Push back inside the barrier.
+  state.x -= rx * side * over;
+  state.z -= rz * side * over;
+
+  // Outward normal = side * right vector.
+  const nx = rx * side;
+  const nz = rz * side;
+  const vn = state.vx * nx + state.vz * nz;
+  let impact = 0;
+  if (vn > 0) {
+    impact = vn;
+    // Remove most of the outward velocity (soft bounce) and scrub a little speed.
+    const restitution = 0.22;
+    state.vx -= nx * vn * (1 + restitution);
+    state.vz -= nz * vn * (1 + restitution);
+    const scrub = clamp(0.06 + vn * 0.012, 0.06, 0.3);
+    state.vx *= 1 - scrub;
+    state.vz *= 1 - scrub;
+    state.omega *= 0.6;
   }
 
-  // Move the car centre back onto the wall line.
-  const pen = Math.abs(lat) - limit;
-  physics.x -= near.rx * side * pen;
-  physics.z -= near.rz * side * pen;
+  loc = track.locate(state.x, state.z, loc.index);
+  return {
+    hit: impact > 0.4,
+    impact,
+    lateral: loc.lateral,
+    limit,
+    index: loc.index,
+    s: loc.s,
+    y: loc.y,
+    side,
+  };
+}
 
-  const { fx, fz, rx, rz } = near;
-  let vL = physics.vx * fx + physics.vz * fz;
-  let vR = physics.vx * rx + physics.vz * rz;
-  const outward = vR * side;
+/** Push two overlapping cars apart, transferring a bit of momentum. */
+export function resolveCarPair(a, b, minDist = 2.6) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= minDist * minDist || d2 < 1e-8) return 0;
+  const d = Math.sqrt(d2);
+  const nx = dx / d;
+  const nz = dz / d;
+  const overlap = minDist - d;
+  // Positional correction: split by inverse "mass" (we treat both as equal).
+  const push = overlap * 0.5 + 0.005;
+  a.x -= nx * push;
+  a.z -= nz * push;
+  b.x += nx * push;
+  b.z += nz * push;
 
-  let impact = 0;
-  let crash = null;
-  if (outward > 0) {
-    impact = outward;
-    vR = -vR * BOUNCE;
-    if (impact > 1.4) {
-      vL *= Math.max(0.58, 1 - impact * IMPACT_SCRUB);
-      // The wall shoves the nose back toward the road.
-      physics.omega -= side * impact * YAW_KICK;
-      const hitX = near.x + rx * side * (limit + 0.08);
-      const hitZ = near.z + rz * side * (limit + 0.08);
-      if (impact > CRASH_THRESHOLD) {
-        crash = { impact, x: hitX, z: hitZ, vL, vR, side };
-      }
+  const rvx = b.vx - a.vx;
+  const rvz = b.vz - a.vz;
+  const vn = rvx * nx + rvz * nz;
+  if (vn >= 0) return 0; // separating
+  const impulse = -(1 + 0.25) * vn * 0.5;
+  a.vx -= nx * impulse;
+  a.vz -= nz * impulse;
+  b.vx += nx * impulse;
+  b.vz += nz * impulse;
+  a.omega *= 0.9;
+  b.omega *= 0.9;
+  return -vn;
+}
+
+/** Resolve the player and all rivals pairwise. Returns the biggest impact. */
+export function resolveField(entries, playerIndex = 0) {
+  let maxImpact = 0;
+  let playerImpact = 0;
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const imp = resolveCarPair(entries[i].physics, entries[j].physics);
+      if (imp > maxImpact) maxImpact = imp;
+      if (imp > 0 && (i === playerIndex || j === playerIndex)) playerImpact = Math.max(playerImpact, imp);
     }
   }
-
-  // Continuous scraping: scrub speed, bleed lateral velocity and straighten up.
-  vL *= Math.max(0, 1 - SCRAPE_LONG_DRAG * dt);
-  vR *= Math.max(0, 1 - SCRAPE_LAT_DRAG * dt);
-  physics.vx = fx * vL + rx * vR;
-  physics.vz = fz * vL + rz * vR;
-
-  const dyaw = wrapAngle(near.yaw - physics.yaw);
-  physics.yaw += clamp(dyaw, -1.2, 1.2) * SCRAPE_ALIGN * dt;
-  physics.omega *= Math.max(0, 1 - YAW_DAMP_ON_WALL * dt);
-
-  // Keep telemetry coherent for this frame's HUD/VFX/audio.
-  physics.speed = Math.hypot(physics.vx, physics.vz);
-  physics.vLong = vL;
-  physics.vLat = vR;
-  physics.slipAngle = Math.atan2(vR, Math.max(Math.abs(vL), 1e-3));
-  physics.slipDeg = (physics.slipAngle * 180) / Math.PI;
-
-  return { scraping: true, side, impact, crash, lateral: side * limit };
+  return { maxImpact, playerImpact };
 }

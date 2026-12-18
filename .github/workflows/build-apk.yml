@@ -3,7 +3,7 @@ name: Build Android APK
 # Every push to main produces a fresh, signed, installable APK as a workflow
 # artifact. The APK is always signed with the same release keystore and gets a
 # higher versionCode on every build, so installing a newer artifact over an
-# older one updates the app in place and keeps all saved data (best score).
+# older one updates the app in place and keeps all saved data (best laps, profile).
 on:
   push:
     branches: [main]
@@ -21,7 +21,7 @@ env:
   PYTHON_VERSION: '3.12'
   JAVA_VERSION: '21'
   APP_ID: com.dlox.driftcar
-  # SHA-256 of the public certificate half of the Drift Car release keystore.
+  # SHA-256 of the public certificate half of the Apex GP release keystore.
   # Not a secret: it lets CI prove the APK was signed with OUR key, not a debug key.
   EXPECTED_CERT_SHA256: '10f82eb541beae1a5042f5301fa5bfab958b3bc8db647794059d417b6749a9ff'
 
@@ -99,7 +99,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r tools/requirements.txt
 
-      - name: Generate sound effects and brand artwork (Python)
+      - name: Generate F1 sound effects, music and brand artwork (Python)
         run: python tools/drift.py assets
 
       - name: Run Python physics and asset checks
@@ -108,7 +108,7 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci
 
-      - name: Run JavaScript tests (physics, world, scoring, collisions, 3D assets)
+      - name: Run JavaScript tests (physics, circuits, race logic, UI helpers, 3D assets)
         run: npm test
 
       - name: Build web bundle
@@ -134,7 +134,7 @@ jobs:
         id: version
         run: |
           CODE=$(( ${{ github.run_number }} * 1000 + ${{ github.run_attempt }} ))
-          NAME="1.0.${{ github.run_number }}"
+          NAME="2.0.${{ github.run_number }}"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Release version: $NAME (versionCode $CODE)"
@@ -184,7 +184,7 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee apksigner.txt
           grep -q "Verifies" apksigner.txt
           if ! grep -qi "certificate SHA-256 digest: $EXPECTED_CERT_SHA256" apksigner.txt; then
-            echo "::error::APK was NOT signed with the Drift Car release keystore"
+            echo "::error::APK was NOT signed with the Apex GP release keystore"
             exit 1
           fi
           "$BUILD_TOOLS/aapt2" dump badging "$APK" > apk-badging.txt
@@ -193,14 +193,14 @@ jobs:
           grep -q "versionCode='${{ steps.version.outputs.code }}'" apk-badging.txt
           grep -q "versionName='${{ steps.version.outputs.name }}'" apk-badging.txt
           mkdir -p release
-          cp "$APK" "release/DriftCar-v${{ steps.version.outputs.name }}.apk"
+          cp "$APK" "release/ApexGP-v${{ steps.version.outputs.name }}.apk"
           sha256sum release/*.apk | tee release/SHA256SUMS.txt
           ls -lh release/
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DriftCar-v${{ steps.version.outputs.name }}
+          name: ApexGP-v${{ steps.version.outputs.name }}
           path: |
             release/*.apk
             release/SHA256SUMS.txt
@@ -211,10 +211,10 @@ jobs:
         if: success()
         run: |
           {
-            echo "## Drift Car APK is ready"
+            echo "## Apex GP APK is ready"
             echo ""
             echo "- **Version:** \`${{ steps.version.outputs.name }}\` (versionCode \`${{ steps.version.outputs.code }}\`)"
-            echo "- **Artifact:** \`DriftCar-v${{ steps.version.outputs.name }}\` (download it from the Artifacts section of this run)"
+            echo "- **Artifact:** \`ApexGP-v${{ steps.version.outputs.name }}\` (download it from the Artifacts section of this run)"
             echo "- **App id:** \`${{ env.APP_ID }}\`"
             echo "- **Signing:** release keystore, verified with \`apksigner\` (updates install over older builds and keep saved data)"
             echo "- **Web build:** rebuilt with \`npm run build\` and synced via \`npx cap sync android\`"

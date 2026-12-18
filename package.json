@@ -1,8 +1,8 @@
 {
   "name": "drift-car",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Endless 3D drift racing game with NFS-inspired physics and Dr. Driving-style clean low-poly visuals.",
+  "description": "Apex GP \u2014 a cosy, premium Formula One-style 3D racing game with real-world circuits, deep setup, audio and customisable touch controls.",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",

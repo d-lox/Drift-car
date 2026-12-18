@@ -6,135 +6,368 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0b1a2a" />
+    <meta name="theme-color" content="#07090e" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Drift Car</title>
+    <title>Apex GP</title>
   </head>
   <body>
-    <div id="app" data-state="menu">
+    <!-- Inline icon sprite (all original, hand-drawn geometry) -->
+    <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" /><circle cx="12" cy="12" r="6.6" /><path d="M12 2.3v3.1M12 18.6v3.1M2.3 12h3.1M18.6 12h3.1M5.1 5.1l2.2 2.2M16.7 16.7l2.2 2.2M18.9 5.1l-2.2 2.2M7.3 16.7l-2.2 2.2" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5l12.5 7.5L7 19.5z" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" stroke="none" /><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" stroke="none" /></symbol>
+      <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4.2 12a7.8 7.8 0 1 0 2.5-5.7" /><path d="M4 4.2v5h5" /></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7.6 9 7.6" /><path d="M5.5 9.6V20h13V9.6" /><path d="M10 20v-5.2h4V20" /></symbol>
+      <symbol id="i-car" viewBox="0 0 24 24"><path d="M2.5 16.4h2.6l1.9-3.5h5.3l1 3.5h8.2v1.9h-2a2.1 2.1 0 0 1-4 0H9.2a2.1 2.1 0 0 1-4 0H2.5z" /><path d="M8.8 12.9V10h4l1.6 2.9" /><path d="M19.5 8.5v8" /></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4" /><path d="M5 5h12.5l-2.8 3.7 2.8 3.8H5" /></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3.5 9.4h3.6L12 5.3v13.4l-4.9-4.1H3.5z" /><path d="M15.3 9a4.4 4.4 0 0 1 0 6" /><path d="M18 6.5a8.2 8.2 0 0 1 0 11" /></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3.5 9.4h3.6L12 5.3v13.4l-4.9-4.1H3.5z" /><path d="M15.8 9.5l5 5M20.8 9.5l-5 5" /></symbol>
+      <symbol id="i-recover" viewBox="0 0 24 24"><path d="M4.2 12a7.8 7.8 0 1 1 2.4 5.6" /><path d="M4 20.2v-5.2h5.2" /><path d="M12 8.6v4l2.6 1.6" /></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.6h3.6L8.2 6h7.6l1.6 2.6H21v10H3z" /><circle cx="12" cy="13.3" r="3.4" /></symbol>
+      <symbol id="i-steer-left" viewBox="0 0 24 24"><path d="M15.5 4.5L8 12l7.5 7.5" /></symbol>
+      <symbol id="i-steer-right" viewBox="0 0 24 24"><path d="M8.5 4.5L16 12l-7.5 7.5" /></symbol>
+      <symbol id="i-throttle" viewBox="0 0 24 24"><path d="M12 3.2l6.8 8.8h-4.3v8.8H9.5V12H5.2z" /></symbol>
+      <symbol id="i-brake" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" /><path d="M12 6.8v6" /><circle cx="12" cy="16.2" r="0.7" fill="currentColor" /></symbol>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.6 2.4L4.8 13.6h5.7l-1.1 8L18.6 10h-5.7z" /></symbol>
+      <symbol id="i-wing" viewBox="0 0 24 24"><path d="M3.5 7.5h17M3.5 12h17M4.5 16.5h15" /><path d="M5 7.5v9M19 7.5v9M6.5 16.5v3.5M17.5 16.5v3.5" /></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6.5l6-2.6 6 2.6 6-2.6v13.6l-6 2.6-6-2.6-6 2.6z" /><path d="M9 3.9v13.6M15 6.5v13.6" /></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3.8h8v5.4a4 4 0 0 1-8 0z" /><path d="M8 5.4H4.4a3.7 3.7 0 0 0 3.6 3.7M16 5.4h3.6a3.7 3.7 0 0 1-3.6 3.7" /><path d="M12 13.2v3.8M8.2 20.5h7.6M9.6 17h4.8v3.5H9.6z" /></symbol>
+      <symbol id="i-stopwatch" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4" /><path d="M12 13.6V9.7M12 13.6l2.8 1.9M9.6 2.8h4.8M12 2.8v3.4M18.3 6.8l1.6-1.6" /></symbol>
+      <symbol id="i-road" viewBox="0 0 24 24"><path d="M7.6 3L4.2 21M16.4 3l3.4 18" /><path d="M12 4.2v3M12 10.6v3M12 17v3" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.6l5 5 10-11.2" /></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 4.8L7.6 12l7.4 7.2" /></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 4.8L16.4 12 9 19.2" /></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.4 12S6 5.6 12 5.6 21.6 12 21.6 12 18 18.4 12 18.4 2.4 12 2.4 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16" /><path d="M9.6 6.3A9.3 9.3 0 0 1 12 5.6c6 0 9.6 6.4 9.6 6.4a17 17 0 0 1-3.2 3.8M6.4 7.7A16 16 0 0 0 2.4 12S6 18.4 12 18.4c1.2 0 2.3-.2 3.3-.6" /></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2.5v19M2.5 12h19" /><path d="M9 5.5l3-3 3 3M9 18.5l3 3 3-3M5.5 9l-3 3 3 3M18.5 9l3 3-3 3" /></symbol>
+      <symbol id="i-resize" viewBox="0 0 24 24"><path d="M20 4L4 20" /><path d="M20 10.5V4h-6.5M4 13.5V20h6.5" /></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18.4V5.6l10.5-2.1v12.9" /><circle cx="6.4" cy="18.4" r="2.6" /><circle cx="16.9" cy="16.4" r="2.6" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.8" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r="0.8" fill="currentColor" /></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10.5 3l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2L3.5 10l5.2-1.8z" /><path d="M18 14.5l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z" /></symbol>
+      <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.8 17.2a8.8 8.8 0 1 1 16.4 0" /><path d="M12 14.2l4.4-5.4" /><circle cx="12" cy="15" r="1.5" /></symbol>
+      <symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="14.6" r="5.4" /><path d="M8.2 2.6l3.1 6.3M15.8 2.6l-3.1 6.3" /><path d="M12 11.7l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" /></symbol>
+      <symbol id="i-medal-gold" viewBox="0 0 24 24"><circle cx="12" cy="14.6" r="5.4" /><path d="M8.2 2.6l3.1 6.3M15.8 2.6l-3.1 6.3" /><path d="M12 11.7l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" /></symbol>
+      <symbol id="i-medal-silver" viewBox="0 0 24 24"><circle cx="12" cy="14.6" r="5.4" /><path d="M8.2 2.6l3.1 6.3M15.8 2.6l-3.1 6.3" /><path d="M12 11.7l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" /></symbol>
+      <symbol id="i-medal-bronze" viewBox="0 0 24 24"><circle cx="12" cy="14.6" r="5.4" /><path d="M8.2 2.6l3.1 6.3M15.8 2.6l-3.1 6.3" /><path d="M12 11.7l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2-1.6-1.5 2.2-.3z" /></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="i-engine" viewBox="0 0 24 24"><path d="M6 9h3V6.5h5V9h2.2l2.3 2.6H21v5h-2.5L16 19.5h-5v-2.2H8.5L6.5 15H4v-3.5h2z" /><path d="M9 12.2h6" /></symbol>
+    </svg>
+
+    <div id="app" data-state="loading" data-screen="home">
       <canvas id="game"></canvas>
+      <div id="vignette" aria-hidden="true"></div>
 
-      <!-- In-game HUD -->
+      <!-- ============================== LOADING ============================== -->
+      <div id="screen-loading" class="fullscreen center-screen">
+        <div class="loading-box">
+          <img src="./branding/logo.png" alt="Apex GP" class="loading-logo" draggable="false" />
+          <div class="loading-title">APEX <span>GP</span></div>
+          <div class="loading-bar"><i id="loading-fill"></i></div>
+          <div id="loading-text" class="loading-text">WARMING UP THE GARAGE…</div>
+        </div>
+      </div>
+
+      <!-- =============================== MENUS =============================== -->
+      <div id="menu-root">
+        <!-- HOME -->
+        <section id="screen-home" class="menu-screen active">
+          <div class="home-top">
+            <div class="brand-lockup">
+              <img src="./branding/logo.png" alt="" class="brand-emblem" draggable="false" />
+              <div class="brand-text">
+                <div class="brand-kicker">WORLD FORMULA SERIES</div>
+                <h1 class="brand-title">APEX <span>GP</span></h1>
+              </div>
+            </div>
+            <div class="home-top-actions">
+              <button class="icon-btn glass" id="home-mute" type="button" aria-label="Toggle sound"><svg class="ic"><use href="#i-sound" /></svg></button>
+              <button class="icon-btn glass" data-open-settings type="button" aria-label="Settings"><svg class="ic"><use href="#i-settings" /></svg></button>
+            </div>
+          </div>
+
+          <div class="home-hero">
+            <div class="hero-kicker"><span class="kicker-line"></span> PURE OPEN-WHEEL RACING</div>
+            <p class="home-tagline">Real circuits. Original machines.<br /><b>No game over — just one more lap.</b></p>
+
+            <div class="mode-grid" id="mode-grid">
+              <button class="mode-card" data-mode="cruise" type="button">
+                <span class="mode-ic"><svg class="ic"><use href="#i-road" /></svg></span>
+                <span class="mode-copy"><b>Cruise</b><small>Endless laps. Your pace.</small></span>
+              </button>
+              <button class="mode-card" data-mode="timeattack" type="button">
+                <span class="mode-ic"><svg class="ic"><use href="#i-stopwatch" /></svg></span>
+                <span class="mode-copy"><b>Time Attack</b><small>3 laps. Chase gold.</small></span>
+              </button>
+              <button class="mode-card active" data-mode="gp" type="button">
+                <span class="mode-ic"><svg class="ic"><use href="#i-trophy" /></svg></span>
+                <span class="mode-copy"><b>Grand Prix</b><small>3 laps. 6 cars. One winner.</small></span>
+              </button>
+            </div>
+
+            <button id="btn-start" class="btn primary btn-start" type="button">
+              <span class="btn-glow"></span>
+              <svg class="ic"><use href="#i-play" /></svg>
+              <span class="btn-start-copy"><small>START RACE</small><b id="start-mode-label">GRAND PRIX</b></span>
+            </button>
+
+            <div class="home-setup">
+              <button class="setup-chip" id="home-car-chip" data-goto="garage" type="button">
+                <span class="chip-ic"><svg class="ic"><use href="#i-car" /></svg></span>
+                <span class="chip-copy"><small>YOUR CAR</small><b id="home-car-name">—</b></span>
+                <svg class="ic chev"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="setup-chip" id="home-circuit-chip" data-goto="circuits" type="button">
+                <span class="chip-ic"><svg class="ic"><use href="#i-flag" /></svg></span>
+                <span class="chip-copy"><small>CIRCUIT</small><b id="home-circuit-name">—</b></span>
+                <svg class="ic chev"><use href="#i-chevron-right" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="home-stats" id="home-stats">
+            <div class="stat-tile"><svg class="ic"><use href="#i-trophy" /></svg><div><b id="stat-wins">0</b><small>GP WINS</small></div></div>
+            <div class="stat-tile"><svg class="ic"><use href="#i-medal" /></svg><div><b id="stat-golds">0</b><small>GOLD MEDALS</small></div></div>
+            <div class="stat-tile"><svg class="ic"><use href="#i-stopwatch" /></svg><div><b id="stat-best">--:--.---</b><small id="stat-best-label">BEST LAP</small></div></div>
+          </div>
+        </section>
+
+        <!-- GARAGE -->
+        <section id="screen-garage" class="menu-screen">
+          <header class="screen-head">
+            <div>
+              <div class="eyebrow">GARAGE</div>
+              <h2>Choose your machine</h2>
+            </div>
+            <div class="garage-count"><b id="garage-index">01</b><span>/ 12</span></div>
+          </header>
+
+          <button class="carousel-arrow left" id="car-prev" type="button" aria-label="Previous car"><svg class="ic"><use href="#i-chevron-left" /></svg></button>
+          <button class="carousel-arrow right" id="car-next" type="button" aria-label="Next car"><svg class="ic"><use href="#i-chevron-right" /></svg></button>
+          <div class="garage-drag-hint"><svg class="ic"><use href="#i-move" /></svg> Drag to rotate</div>
+
+          <aside class="garage-info panel">
+            <div class="team-line"><i id="car-swatch"></i><span id="car-team">TEAM</span><span class="equipped-pill" id="garage-equipped"><svg class="ic"><use href="#i-check" /></svg> EQUIPPED</span></div>
+            <h3 id="car-name">Car</h3>
+            <div class="driver-row">
+              <span class="driver-num" id="driver-number">7</span>
+              <div class="driver-copy">
+                <b id="driver-name">Driver</b>
+                <small id="driver-line">Driver line-up</small>
+              </div>
+              <span class="flag-emoji" id="driver-flag">🏁</span>
+            </div>
+            <p id="car-blurb" class="car-blurb"></p>
+            <div id="car-stats" class="stat-bars"></div>
+            <div class="garage-dots" id="garage-dots"></div>
+          </aside>
+        </section>
+
+        <!-- CIRCUITS -->
+        <section id="screen-circuits" class="menu-screen">
+          <header class="screen-head">
+            <div>
+              <div class="eyebrow">CIRCUITS</div>
+              <h2>40 venues worldwide</h2>
+            </div>
+            <div class="seg-control" id="circuit-filter">
+              <button data-filter="all" class="active" type="button">All</button>
+              <button data-filter="calendar" type="button">2026 Calendar</button>
+              <button data-filter="classics" type="button">Classics</button>
+            </div>
+          </header>
+          <div class="circuit-scroll" id="circuit-scroll">
+            <div class="circuit-grid" id="circuit-grid"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- bottom navigation (visible in menus) -->
+      <nav id="nav-bar" aria-label="Main menu">
+        <button class="nav-btn active" data-nav="home" type="button"><svg class="ic"><use href="#i-home" /></svg><span>Home</span></button>
+        <button class="nav-btn" data-nav="garage" type="button"><svg class="ic"><use href="#i-car" /></svg><span>Garage</span></button>
+        <button class="nav-btn" data-nav="circuits" type="button"><svg class="ic"><use href="#i-flag" /></svg><span>Circuits</span></button>
+        <button class="nav-btn" data-nav="settings" type="button"><svg class="ic"><use href="#i-settings" /></svg><span>Settings</span></button>
+      </nav>
+
+      <!-- ================================ HUD ================================ -->
       <div id="hud" aria-hidden="true">
-        <div class="hud-top-left">
-          <div class="stat score-panel">
-            <span class="stat-label">SCORE</span>
-            <span id="score" class="stat-value">0</span>
-            <span class="stat-best">BEST <b id="best">0</b></span>
+        <div class="hud-top">
+          <div class="hud-card hud-pos">
+            <div class="pos-main"><span class="hud-label">POS</span><b id="hud-pos">6</b><span class="pos-total" id="hud-pos-total">/ 6</span></div>
+            <div class="pos-lap"><span class="hud-label">LAP</span><b id="hud-lap">1</b><span class="pos-total" id="hud-lap-total">/ 3</span></div>
           </div>
-          <div id="drift-pill" class="drift-pill">DRIFT +<span id="drift-pill-value">0</span></div>
-        </div>
-
-        <div id="drift-banner" class="drift-banner">
-          <div class="drift-head">
-            <span class="drift-word">DRIFT</span>
-            <span id="drift-mult" class="drift-mult">×1.0</span>
+          <div class="hud-card hud-time">
+            <div class="time-main">
+              <div><span class="hud-label" id="hud-time-label">RACE TIME</span><b id="hud-time">0:00.000</b></div>
+              <div><span class="hud-label">CURRENT LAP</span><b id="hud-lap-time">0:00.000</b></div>
+              <div><span class="hud-label">BEST LAP</span><b id="hud-best">--:--.---</b></div>
+            </div>
+            <div class="time-sub"><span id="hud-mode-tag">GRAND PRIX</span><span id="hud-last-lap"></span><span id="hud-target"></span></div>
           </div>
-          <div class="drift-points">
-            <span id="drift-pending">0</span><span class="drift-target">/ 500 BANK</span>
-          </div>
-          <div class="drift-bar"><div id="drift-bar-fill"></div></div>
-          <div id="drift-hint" class="drift-hint">LINK ANOTHER DRIFT TO BANK</div>
-        </div>
-
-        <div class="hud-top-right">
-          <button id="btn-reset" class="icon-btn" type="button" aria-label="Back on road" title="Back on road (R)">
-            ⟲
-          </button>
-          <button id="btn-sound" class="icon-btn" type="button" aria-label="Toggle sound" title="Sound (M)">
-            🔊
-          </button>
-          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause" title="Pause (P)">II</button>
-        </div>
-
-        <div class="speedo">
-          <div class="speed-row">
-            <span id="speed" class="speed-value">0</span>
-            <span class="speed-unit">KM/H</span>
-          </div>
-          <div class="rpm-bar"><div id="rpm-fill"></div></div>
-          <div class="speed-meta">
-            <span class="gear-badge" id="gear">N</span>
-            <span class="meta-sep">•</span>
-            <span id="distance">0 m</span>
-          </div>
-        </div>
-
-        <div id="toast" class="toast"></div>
-        <div id="crash-flash" class="crash-flash"></div>
-        <div class="rotate-note">Rotate your phone to landscape for the best view</div>
-      </div>
-
-      <!-- On-screen touch pedals -->
-      <div id="touch-controls">
-        <div class="tc-left">
-          <button id="btn-left" class="touch-btn steer" type="button" aria-label="Steer left">◀</button>
-          <button id="btn-right" class="touch-btn steer" type="button" aria-label="Steer right">▶</button>
-        </div>
-        <div class="tc-right">
-          <button id="btn-handbrake" class="touch-btn handbrake" type="button" aria-label="Handbrake">
-            <span>DRIFT</span>
-          </button>
-          <button id="btn-brake" class="touch-btn brake" type="button" aria-label="Brake">
-            <span>BRAKE</span>
-          </button>
-          <button id="btn-throttle" class="touch-btn throttle" type="button" aria-label="Throttle">
-            <span>GAS</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Start screen -->
-      <div id="start-screen" class="overlay start-overlay">
-        <div class="panel start-panel">
-          <img class="start-logo" src="./branding/logo.png" alt="Drift Car logo" draggable="false" />
-          <div class="start-copy">
-            <h1 class="title">DRIFT <span>CAR</span></h1>
-            <p class="tagline">Endless city. No game over. Pure drift.</p>
-            <button id="btn-play" class="primary-btn" type="button">START ENGINE</button>
-            <div class="best-chip">BEST SCORE <b id="start-best">0</b></div>
-            <div class="hints">
-              <div class="hint-row desktop-hint">
-                <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to drive &nbsp;·&nbsp; <kbd>SPACE</kbd> handbrake
-                &nbsp;·&nbsp; <kbd>R</kbd> back on road &nbsp;·&nbsp; <kbd>P</kbd> pause
-              </div>
-              <div class="hint-row touch-hint">
-                <span><b>◀ ▶</b> steer</span> &nbsp;·&nbsp; <span><b>GAS / BRAKE</b> pedals</span> &nbsp;·&nbsp;
-                <span><b>DRIFT</b> = handbrake</span>
-              </div>
-              <div class="hint-tip">
-                Tip: tap <b>DRIFT</b> while turning at speed, then hold the slide and counter-steer to collect points.
-              </div>
+          <div class="hud-card hud-ers">
+            <div class="ers-row"><span class="hud-label">ERS</span><div class="ers-bar"><i id="hud-ers-fill"></i></div><b id="hud-ers-pct">100%</b></div>
+            <div class="ers-row second">
+              <span class="drs-pill" id="hud-drs"><svg class="ic"><use href="#i-wing" /></svg> DRS</span>
+              <span class="boost-pill" id="hud-boost"><svg class="ic"><use href="#i-bolt" /></svg> BOOST</span>
+              <span class="surface-pill" id="hud-surface">TRACK</span>
             </div>
           </div>
         </div>
+
+        <div class="hud-actions">
+          <button class="icon-btn glass" id="hud-recover" type="button" aria-label="Recover car"><svg class="ic"><use href="#i-recover" /></svg></button>
+          <button class="icon-btn glass" id="hud-camera" type="button" aria-label="Change camera"><svg class="ic"><use href="#i-camera" /></svg></button>
+          <button class="icon-btn glass" id="hud-mute" type="button" aria-label="Toggle sound"><svg class="ic"><use href="#i-sound" /></svg></button>
+          <button class="icon-btn glass" id="hud-pause" type="button" aria-label="Pause"><svg class="ic"><use href="#i-pause" /></svg></button>
+        </div>
+
+        <aside class="hud-tower" id="hud-tower"></aside>
+
+        <div class="hud-speedo" id="hud-speedo">
+          <div class="speedo-top">
+            <span class="speedo-gear" id="hud-gear">N</span>
+            <span class="speedo-code" id="hud-code">GP</span>
+          </div>
+          <div class="speedo-speed"><b id="hud-speed">0</b><small>KM/H</small></div>
+          <div class="speedo-bars"><div class="rpm-bar"><i id="hud-rpm-fill"></i></div></div>
+        </div>
+
+        <!-- minimap (position + size driven by the layout) -->
+        <div class="mm-item" id="mm-item">
+          <canvas id="minimap"></canvas>
+          <div class="mm-turn" id="mm-turn">
+            <canvas id="turn-icon" width="48" height="48"></canvas>
+            <div class="mm-turn-copy"><b id="turn-label"></b><small id="turn-dist"></small></div>
+          </div>
+        </div>
+
+        <!-- driving buttons (position + size driven by the layout) -->
+        <div id="touch-layer">
+          <button class="ctrl-btn steer" data-action="steerLeft" data-item="steerLeft" type="button" aria-label="Steer left"><svg class="ic"><use href="#i-steer-left" /></svg></button>
+          <button class="ctrl-btn steer" data-action="steerRight" data-item="steerRight" type="button" aria-label="Steer right"><svg class="ic"><use href="#i-steer-right" /></svg></button>
+          <button class="ctrl-btn brake" data-action="brake" data-item="brake" type="button" aria-label="Brake"><svg class="ic"><use href="#i-brake" /></svg></button>
+          <button class="ctrl-btn throttle" data-action="throttle" data-item="throttle" type="button" aria-label="Throttle"><svg class="ic"><use href="#i-throttle" /></svg><span>GAS</span></button>
+          <button class="ctrl-btn boost" data-action="boost" data-item="boost" type="button" aria-label="ERS boost"><svg class="ic"><use href="#i-bolt" /></svg><span>ERS</span></button>
+          <button class="ctrl-btn drs" data-action="drs" data-item="drs" type="button" aria-label="DRS"><svg class="ic"><use href="#i-wing" /></svg><span>DRS</span></button>
+        </div>
+
+        <div id="hud-lights" class="hud-lights"><i></i><i></i><i></i><i></i><i></i></div>
+        <div id="hud-bigcount" class="hud-bigcount"></div>
+        <div id="hud-banner" class="hud-banner"><span id="hud-banner-kicker"></span><b id="hud-banner-text"></b><small id="hud-banner-sub"></small></div>
+        <div id="hud-toast" class="hud-toast"></div>
+        <div id="hud-wrong" class="hud-wrong"><svg class="ic"><use href="#i-restart" /></svg><span>WRONG WAY</span></div>
+        <div id="hud-flash" class="hud-flash"></div>
+        <div class="hud-hints" id="hud-hints"><b>W A S D / Arrows</b> drive · <b>Space</b> ERS · <b>E</b> DRS · <b>R</b> recover · <b>C</b> camera · <b>P</b> pause</div>
       </div>
 
-      <!-- Pause screen -->
-      <div id="pause-screen" class="overlay pause-overlay">
+      <!-- ============================== OVERLAYS ============================== -->
+      <!-- Pause -->
+      <div id="overlay-pause" class="overlay dim">
         <div class="panel pause-panel">
-          <div class="pause-kicker">PAUSED</div>
-          <h2 class="pause-title">TAKE A BREATHER</h2>
-          <div class="pause-stats">
-            <div><span>SCORE</span><b id="pause-score">0</b></div>
-            <div><span>DISTANCE</span><b id="pause-distance">0 m</b></div>
+          <header class="overlay-head">
+            <div>
+              <div class="eyebrow">SESSION PAUSED</div>
+              <h2>Take a breather</h2>
+            </div>
+            <div class="pause-meta"><span id="pause-circuit">—</span><i></i><span id="pause-mode">—</span></div>
+          </header>
+          <div class="pause-grid">
+            <button id="btn-resume" class="btn primary big" type="button"><svg class="ic"><use href="#i-play" /></svg><span>RESUME</span></button>
+            <button id="btn-restart" class="btn" type="button"><svg class="ic"><use href="#i-restart" /></svg><span>Restart race</span></button>
+            <button id="btn-recover-pause" class="btn" type="button"><svg class="ic"><use href="#i-recover" /></svg><span>Recover car</span></button>
+            <button id="btn-pause-layout" class="btn" type="button"><svg class="ic"><use href="#i-move" /></svg><span>Control layout</span></button>
+            <button id="btn-pause-settings" class="btn" type="button"><svg class="ic"><use href="#i-settings" /></svg><span>Settings</span></button>
+            <button id="btn-quit" class="btn danger" type="button"><svg class="ic"><use href="#i-home" /></svg><span>Exit to menu</span></button>
           </div>
-          <div class="pause-actions">
-            <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
-            <button id="btn-restart" class="ghost-btn" type="button">NEW RUN</button>
-            <button id="btn-pause-sound" class="ghost-btn" type="button">Sound: ON</button>
+          <p class="pause-note">Your progress in this race is kept while paused. Cruise never ends — there is always another lap.</p>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="overlay-results" class="overlay dim">
+        <div class="panel results-panel">
+          <header class="overlay-head">
+            <div>
+              <div class="eyebrow" id="res-eyebrow">RACE COMPLETE</div>
+              <h2 id="res-title">Chequered flag</h2>
+            </div>
+            <div class="res-venue"><span id="res-flag">🏁</span><span id="res-venue-name">Circuit</span></div>
+          </header>
+          <div class="results-hero" id="res-hero"></div>
+          <div class="results-body">
+            <div class="results-table-wrap"><table class="results-table" id="res-table"></table></div>
+            <div class="results-side" id="res-side"></div>
           </div>
-          <p class="pause-note">The road never ends, so there is no game over — crash, spin out, keep drifting.</p>
+          <div class="results-actions">
+            <button id="res-again" class="btn primary big" type="button"><svg class="ic"><use href="#i-restart" /></svg><span>RACE AGAIN</span></button>
+            <button id="res-garage" class="btn" type="button"><svg class="ic"><use href="#i-car" /></svg><span>Garage</span></button>
+            <button id="res-home" class="btn" type="button"><svg class="ic"><use href="#i-home" /></svg><span>Menu</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div id="overlay-settings" class="overlay dim settings-overlay">
+        <div class="panel settings-panel">
+          <header class="overlay-head">
+            <div>
+              <div class="eyebrow">SETTINGS</div>
+              <h2>Tune everything</h2>
+            </div>
+            <button class="icon-btn glass" id="settings-close" type="button" aria-label="Close settings"><svg class="ic"><use href="#i-close" /></svg></button>
+          </header>
+          <div class="settings-tabs" id="settings-tabs">
+            <button data-tab="audio" class="active" type="button"><svg class="ic"><use href="#i-music" /></svg>Audio</button>
+            <button data-tab="graphics" type="button"><svg class="ic"><use href="#i-sparkles" /></svg>Graphics</button>
+            <button data-tab="gameplay" type="button"><svg class="ic"><use href="#i-gauge" /></svg>Gameplay</button>
+            <button data-tab="hud" type="button"><svg class="ic"><use href="#i-map" /></svg>HUD</button>
+            <button data-tab="controls" type="button"><svg class="ic"><use href="#i-move" /></svg>Controls</button>
+          </div>
+          <div class="settings-scroll"><div id="settings-body" class="settings-body"></div></div>
+          <footer class="settings-footer">
+            <button id="settings-reset" class="btn small ghost" type="button">Reset defaults</button>
+            <button id="settings-done" class="btn primary" type="button"><svg class="ic"><use href="#i-check" /></svg><span>Done</span></button>
+          </footer>
+        </div>
+      </div>
+
+      <!-- Control layout editor -->
+      <div id="overlay-layout" class="overlay layout-overlay">
+        <div class="layout-editor">
+          <header class="layout-head">
+            <div>
+              <div class="eyebrow">CONTROL LAYOUT</div>
+              <h2>Arrange your controls</h2>
+            </div>
+            <div class="seg-control" id="finger-preset">
+              <button data-fingers="2" type="button">2 Finger</button>
+              <button data-fingers="3" type="button">3 Finger</button>
+              <button data-fingers="4" type="button">4 Finger</button>
+            </div>
+            <button class="icon-btn glass" id="layout-close" type="button" aria-label="Close layout editor"><svg class="ic"><use href="#i-close" /></svg></button>
+          </header>
+          <div class="layout-stage" id="layout-stage">
+            <div class="stage-tip">Drag any button or the minimap to move it. Tap to select, then drag the corner handle to resize.</div>
+          </div>
+          <footer class="layout-foot">
+            <div class="layout-sel" id="layout-sel">Tap an item to edit it</div>
+            <button class="btn small" id="layout-visible" type="button" disabled><svg class="ic"><use href="#i-eye" /></svg><span>Hide</span></button>
+            <label class="range-wrap"><span>Size</span><input id="layout-size" type="range" min="8" max="34" step="0.5" value="18" disabled /></label>
+            <label class="range-wrap"><span>Opacity</span><input id="layout-opacity" type="range" min="0.25" max="1" step="0.05" value="0.82" /></label>
+            <button class="btn small ghost" id="layout-reset" type="button">Reset</button>
+            <button class="btn small primary" id="layout-save" type="button"><svg class="ic"><use href="#i-check" /></svg><span>Save layout</span></button>
+          </footer>
         </div>
       </div>
 
       <!-- WebGL failure fallback -->
-      <div id="error-screen" class="overlay error-overlay">
-        <div class="panel">
+      <div id="screen-error" class="fullscreen center-screen">
+        <div class="panel error-panel">
           <h2>Could not start the 3D engine</h2>
-          <p>Please make sure WebGL / hardware acceleration is enabled and reopen the app.</p>
+          <p id="error-text">Please make sure WebGL / hardware acceleration is enabled, then reopen Apex GP.</p>
         </div>
       </div>
     </div>

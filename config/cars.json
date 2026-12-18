@@ -1,0 +1,138 @@
+{
+  "series": "Apex GP",
+  "note": "All teams, drivers, colours and liveries are original fiction inspired by the look of modern Formula 1 cars.",
+  "cars": [
+    {
+      "id": "vulcano",
+      "team": "Scuderia Vulcano",
+      "country": "Italy",
+      "flag": "🇮🇹",
+      "hq": "Modena",
+      "tagline": "Rosso passione, furore puro",
+      "colors": {"primary": "#d90429", "secondary": "#7c0117", "accent": "#ffd166", "halo": "#111114", "helmet": "#ffd166", "helmetStripe": "#d90429"},
+      "driver": {"name": "Luca Ferrante", "code": "LFE", "number": 7, "country": "Italy", "flag": "🇮🇹"},
+      "mods": {"power": 1.03, "grip": 0.985, "aero": 0.99, "brake": 1.0, "weight": 1.0}
+    },
+    {
+      "id": "argento",
+      "team": "Argento Stella",
+      "country": "United Kingdom",
+      "flag": "🇬🇧",
+      "hq": "Brackley",
+      "tagline": "Precisione argento, cuore verde",
+      "colors": {"primary": "#00c2b2", "secondary": "#073b38", "accent": "#d9dee6", "halo": "#111114", "helmet": "#d9dee6", "helmetStripe": "#00c2b2"},
+      "driver": {"name": "Oliver Hartley", "code": "OHA", "number": 44, "country": "United Kingdom", "flag": "🇬🇧"},
+      "mods": {"power": 1.0, "grip": 1.02, "aero": 1.02, "brake": 1.01, "weight": 1.005}
+    },
+    {
+      "id": "toroblu",
+      "team": "Toro Blu Corse",
+      "country": "Austria",
+      "flag": "🇦🇹",
+      "hq": "Graz",
+      "tagline": "Potenza taurina, anima blu",
+      "colors": {"primary": "#1f3fd6", "secondary": "#0a1650", "accent": "#e10600", "halo": "#e10600", "helmet": "#1f3fd6", "helmetStripe": "#ffd400"},
+      "driver": {"name": "Elias Brandt", "code": "EBR", "number": 11, "country": "Austria", "flag": "🇦🇹"},
+      "mods": {"power": 1.035, "grip": 0.98, "aero": 0.97, "brake": 0.99, "weight": 0.995}
+    },
+    {
+      "id": "papaya",
+      "team": "Arancio Surge",
+      "country": "United Kingdom",
+      "flag": "🇬🇧",
+      "hq": "Woking",
+      "tagline": "Aerodinamica liquida, arancio acceso",
+      "colors": {"primary": "#ff7a00", "secondary": "#141b2d", "accent": "#38d6ff", "halo": "#141b2d", "helmet": "#ff7a00", "helmetStripe": "#38d6ff"},
+      "driver": {"name": "Theo Marchetti", "code": "TMA", "number": 4, "country": "Australia", "flag": "🇦🇺"},
+      "mods": {"power": 0.995, "grip": 1.0, "aero": 1.035, "brake": 1.0, "weight": 0.995}
+    },
+    {
+      "id": "azzurro",
+      "team": "Azzurro Nove",
+      "country": "France",
+      "flag": "🇫🇷",
+      "hq": "Enstone",
+      "tagline": "Blu elettrico, tocco francese",
+      "colors": {"primary": "#1e8fff", "secondary": "#0b2e6b", "accent": "#ff4fa3", "halo": "#ffffff", "helmet": "#1e8fff", "helmetStripe": "#ffffff"},
+      "driver": {"name": "Julien Morel", "code": "JMO", "number": 10, "country": "France", "flag": "🇫🇷"},
+      "mods": {"power": 1.0, "grip": 1.005, "aero": 1.01, "brake": 1.02, "weight": 1.0}
+    },
+    {
+      "id": "verde",
+      "team": "Verde Bosco Racing",
+      "country": "United Kingdom",
+      "flag": "🇬🇧",
+      "hq": "Silverstone",
+      "tagline": "Verde bosco, artigli d'acciaio",
+      "colors": {"primary": "#006f4f", "secondary": "#00a36c", "accent": "#d8ff3e", "halo": "#0b0f0e", "helmet": "#006f4f", "helmetStripe": "#d8ff3e"},
+      "driver": {"name": "Callum Reid", "code": "CRE", "number": 14, "country": "United Kingdom", "flag": "🇬🇧"},
+      "mods": {"power": 0.99, "grip": 1.015, "aero": 1.02, "brake": 0.995, "weight": 0.99}
+    },
+    {
+      "id": "bianco",
+      "team": "Bianco Alfa",
+      "country": "Germany",
+      "flag": "🇩🇪",
+      "hq": "Stuttgart",
+      "tagline": "Bianco pulito, cuore rosso",
+      "colors": {"primary": "#eef0f2", "secondary": "#c4001a", "accent": "#15161b", "halo": "#c4001a", "helmet": "#eef0f2", "helmetStripe": "#c4001a"},
+      "driver": {"name": "Jonas Keller", "code": "JKE", "number": 5, "country": "Germany", "flag": "🇩🇪"},
+      "mods": {"power": 1.02, "grip": 0.995, "aero": 1.0, "brake": 1.0, "weight": 1.0}
+    },
+    {
+      "id": "rossoblu",
+      "team": "Rosso Toro",
+      "country": "Italy",
+      "flag": "🇮🇹",
+      "hq": "Faenza",
+      "tagline": "Notte blu, lama rossa",
+      "colors": {"primary": "#1b2a5e", "secondary": "#0c1433", "accent": "#ff2d3f", "halo": "#ff2d3f", "helmet": "#1b2a5e", "helmetStripe": "#ff2d3f"},
+      "driver": {"name": "Matteo Rinaldi", "code": "MRI", "number": 22, "country": "Italy", "flag": "🇮🇹"},
+      "mods": {"power": 1.01, "grip": 1.0, "aero": 1.005, "brake": 0.99, "weight": 0.995}
+    },
+    {
+      "id": "giallo",
+      "team": "Giallo Sole",
+      "country": "Italy",
+      "flag": "🇮🇹",
+      "hq": "Torino",
+      "tagline": "Sole giallo, traiettorie nette",
+      "colors": {"primary": "#ffd400", "secondary": "#1a1a1a", "accent": "#1a1a1a", "halo": "#1a1a1a", "helmet": "#ffd400", "helmetStripe": "#1a1a1a"},
+      "driver": {"name": "Dario Conti", "code": "DCO", "number": 12, "country": "Italy", "flag": "🇮🇹"},
+      "mods": {"power": 1.0, "grip": 1.0, "aero": 0.99, "brake": 0.99, "weight": 1.0}
+    },
+    {
+      "id": "viola",
+      "team": "Viola Fulmine",
+      "country": "United Kingdom",
+      "flag": "🇬🇧",
+      "hq": "Grove",
+      "tagline": "Viola elettrico, lampo lime",
+      "colors": {"primary": "#6b2bd9", "secondary": "#2a0b5e", "accent": "#c8ff3d", "halo": "#111114", "helmet": "#6b2bd9", "helmetStripe": "#c8ff3d"},
+      "driver": {"name": "Nathan Pryce", "code": "NPR", "number": 23, "country": "United Kingdom", "flag": "🇬🇧"},
+      "mods": {"power": 1.025, "grip": 0.99, "aero": 1.01, "brake": 1.0, "weight": 1.005}
+    },
+    {
+      "id": "titanio",
+      "team": "Titanio Nord",
+      "country": "Germany",
+      "flag": "🇩🇪",
+      "hq": "Hinwil",
+      "tagline": "Titanio freddo, istinto tedesco",
+      "colors": {"primary": "#4a4f57", "secondary": "#22262c", "accent": "#ff1e2d", "halo": "#ff1e2d", "helmet": "#4a4f57", "helmetStripe": "#ff1e2d"},
+      "driver": {"name": "Lukas Werner", "code": "LWE", "number": 31, "country": "Germany", "flag": "🇩🇪"},
+      "mods": {"power": 0.985, "grip": 1.01, "aero": 1.015, "brake": 1.03, "weight": 1.0}
+    },
+    {
+      "id": "corallo",
+      "team": "Corallo Miami",
+      "country": "United States",
+      "flag": "🇺🇸",
+      "hq": "Charlotte",
+      "tagline": "Corallo e ciano, spinta americana",
+      "colors": {"primary": "#ff3d7f", "secondary": "#0e7490", "accent": "#00e5ff", "halo": "#00e5ff", "helmet": "#0e7490", "helmetStripe": "#ff3d7f"},
+      "driver": {"name": "Mason Cole", "code": "MCO", "number": 27, "country": "United States", "flag": "🇺🇸"},
+      "mods": {"power": 0.995, "grip": 0.99, "aero": 0.995, "brake": 1.0, "weight": 0.985}
+    }
+  ]
+}

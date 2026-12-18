@@ -89,6 +89,42 @@ export class MeshBuilder {
     }
   }
 
+  /**
+   * Box whose front (local -Z) and rear (local +Z) faces can have different
+   * widths/heights: the workhorse for tapered F1 bodywork (nose, sidepods,
+   * engine cover, wings). `topFront`/`topRear` raise the top face corners for
+   * wedge shapes. All six faces are flat-shaded quads.
+   */
+  addTaperedBox(cx, cy, cz, length, wFront, hFront, wRear, hRear, hex, opts = {}) {
+    const { yaw = 0, pitch = 0, roll = 0, topFront = 0, topRear = 0 } = opts;
+    const hl = length / 2;
+    const raw = [
+      // bottom corners: front-left, front-right, rear-left, rear-right
+      [-wFront / 2, -hFront / 2, -hl],
+      [wFront / 2, -hFront / 2, -hl],
+      [-wRear / 2, -hRear / 2, hl],
+      [wRear / 2, -hRear / 2, hl],
+      // top corners
+      [-wFront / 2, hFront / 2 + topFront, -hl],
+      [wFront / 2, hFront / 2 + topFront, -hl],
+      [-wRear / 2, hRear / 2 + topRear, hl],
+      [wRear / 2, hRear / 2 + topRear, hl],
+    ];
+    const m = composeMatrix(cx, cy, cz, yaw, pitch, roll);
+    const v = raw.map((p) => {
+      _v.set(p[0], p[1], p[2]).applyMatrix4(m);
+      return [_v.x, _v.y, _v.z];
+    });
+    const [FLb, FRb, RLb, RRb, FLt, FRt, RLt, RRt] = v;
+    // Front (-Z), rear (+Z), top (+Y), bottom (-Y), left (-X), right (+X)
+    this.addQuad(FLb, FLt, FRt, FRb, hex);
+    this.addQuad(RLb, RRb, RRt, RLt, hex);
+    this.addQuad(FRt, FLt, RLt, RRt, hex);
+    this.addQuad(FLb, FRb, RRb, RLb, hex);
+    this.addQuad(FLb, RLb, RLt, FLt, hex);
+    this.addQuad(RRb, FRb, FRt, RRt, hex);
+  }
+
   get vertexCount() {
     return this.positions.length / 3;
   }

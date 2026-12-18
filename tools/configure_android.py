@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Configure the generated Capacitor Android project for Drift Car.
+"""Configure the generated Capacitor Android project for Apex GP.
 
 `npx cap add android` creates a generic project (My App, version 1, no release
-signing, placeholder icons). This script turns it into Drift Car without
+signing, placeholder icons). This script turns it into Apex GP (app id stays com.dlox.driftcar so
+updates keep installing over older builds) without
 touching any Kotlin/Java source:
 
   * sets the application id, versionCode and versionName,
@@ -30,7 +31,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_ID = "com.dlox.driftcar"
-APP_NAME = "Drift Car"
+APP_NAME = "Apex GP"
 
 ICON_SIZES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 FOREGROUND_SIZES = {"mdpi": 108, "hdpi": 162, "xhdpi": 216, "xxhdpi": 324, "xxxhdpi": 432}
@@ -174,7 +175,7 @@ def patch_colors(res: Path) -> None:
     path = res / "values" / "ic_launcher_background.xml"
     if path.exists():
         text = read(path)
-        text = re.sub(r'(<color name="ic_launcher_background">).*?(</color>)', r"\g<1>#0B1A2A\g<2>", text)
+        text = re.sub(r'(<color name="ic_launcher_background">).*?(</color>)', r"\g<1>#07090E\g<2>", text)
         write(path, text)
 
 
@@ -273,7 +274,7 @@ def verify(android: Path) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Configure the Capacitor Android project for Drift Car.")
+    parser = argparse.ArgumentParser(description="Configure the Capacitor Android project for Apex GP.")
     parser.add_argument("--android", default=str(ROOT / "android"), help="path to the Capacitor android project")
     parser.add_argument("--version-code", type=int, required=True, help="integer versionCode (must increase every release)")
     parser.add_argument("--version-name", required=True, help="human readable version, e.g. 1.0.12")
