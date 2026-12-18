@@ -235,7 +235,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         enterImmersiveMode();
         scheduleReapply();
@@ -439,7 +439,7 @@ def verify(android: Path) -> list[str]:
         "FLAG_FULLSCREEN",
         "systemBars()",
         "statusBars()",
-        "onResume()",
+        "public void onResume()",
         "onWindowFocusChanged",
         "BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE",
     ):
