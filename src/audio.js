@@ -90,6 +90,8 @@ export class AudioManager {
     this._lastPlay = {};
     this._lastShift = 0;
     this._mod = null;
+    this.weather = null;
+    this.rainLevel = 0;
   }
 
   /** Create the context + fetch/decode all samples. Call after a user gesture. */
@@ -227,8 +229,10 @@ export class AudioManager {
     const tyres = mkNoise('bandpass', 950, 2.2);
     const kerb = mkNoise('bandpass', 140, 1.0);
     const boostNoise = mkNoise('highpass', 2200, 0.7);
+    const rain = mkNoise('bandpass', 1400, 0.55);
+    rain.filter.frequency.value = 1500;
 
-    this.engine = { engineOut, lp, osc1, osc2, osc3, osc4, whineOsc, whineGain, wind, tyres, kerb, boostNoise };
+    this.engine = { engineOut, lp, osc1, osc2, osc3, osc4, whineOsc, whineGain, wind, tyres, kerb, boostNoise, rain };
   }
 
   /** Push audio settings (from the settings screen) into the mixer. */
@@ -296,6 +300,17 @@ export class AudioManager {
   /** Call at race start (lights out) so the shift blip has a baseline. */
   resetTelemetry() {
     this._lastShift = 0;
+  }
+
+  /** Apply the session weather so rain has an audible bed. */
+  setWeather(weather) {
+    this.weather = weather || null;
+    this.rainLevel = clamp(Number(weather?.rain || 0), 0, 1);
+    if (this.engine?.rain) {
+      const t = this.ctx ? this.ctx.currentTime : 0;
+      const f = 900 + this.rainLevel * 1500 + (weather?.wind || 0) * 300;
+      this.engine.rain.filter.frequency.setTargetAtTime(f, t, 0.2);
+    }
   }
 
   /** Pause / resume proximity audio (engine bed ducks to idle). */

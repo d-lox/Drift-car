@@ -134,7 +134,7 @@ jobs:
         id: version
         run: |
           CODE=$(( ${{ github.run_number }} * 1000 + ${{ github.run_attempt }} ))
-          NAME="2.0.${{ github.run_number }}"
+          NAME="2.1.${{ github.run_number }}"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "Release version: $NAME (versionCode $CODE)"

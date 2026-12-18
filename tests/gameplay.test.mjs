@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { CARS, carById, carIndex, carPhysicsConfig, carStats, carRating, rivalCars } from '../src/cars.js';
+import { CARS, TEAMS, carById, carIndex, carPhysicsConfig, carStats, carRating, rivalCars, teammateOf } from '../src/cars.js';
 import { CIRCUITS, ENVELOPE, Track, circuitById, circuitIndex, decodeCenterline } from '../src/track.js';
 import { RaceSession, MODE_LAPS, MODE_META, COUNTDOWN_LIGHTS, COUNTDOWN_TIME, GRID_SIZE, getTrack, speedProfile } from '../src/race.js';
 import { LapTimer, formatTime, formatLap, formatGap, medalFor, medalTargets, MEDAL_META } from '../src/timing.js';
@@ -19,6 +19,10 @@ import {
 } from '../src/layout.js';
 import { DEFAULT_SETTINGS, DEFAULT_PROFILE, normalizeSettings, normalizeProfile, resolveQuality } from '../src/settings.js';
 import { upcomingIndicator, drawRadar, circuitOutline, drawCircuitPreview, drawTurnIcon, radarPoint, radarRadiusM } from '../src/minimap.js';
+import {
+  WEATHERS, WEATHER_ORDER, WEATHER_SETTINGS, TYRES, TYRE_ORDER, TYRE_SETTINGS, WET_PRONE,
+  resolveWeather, bestTyre, resolveTyre, tyreGrip, compoundPace, weatherLabel, tyreLabel,
+} from '../src/weather.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DT = 1 / 120;
@@ -57,12 +61,19 @@ function simulateRace(session, { maxSeconds = 420, useAiForPlayer = true, dt = 1
 }
 
 // -------------------------------------------------------------------- cars ---
-test('cars: 12 original team/car specs with unique identities and finite setups', () => {
-  assert.equal(CARS.length, 12);
-  assert.equal(new Set(CARS.map((c) => c.id)).size, 12, 'unique car ids');
-  assert.equal(new Set(CARS.map((c) => c.driver.code)).size, 12, 'unique driver codes');
-  assert.equal(new Set(CARS.map((c) => c.driver.number)).size, 12, 'unique driver numbers');
-  assert.equal(new Set(CARS.map((c) => c.team)).size, 12, 'unique team names');
+test('cars: 20 original team/car specs with unique identities and finite setups', () => {
+  assert.equal(CARS.length, 20);
+  assert.equal(TEAMS.length, 10, 'ten two-car teams');
+  assert.equal(new Set(CARS.map((c) => c.id)).size, 20, 'unique car ids');
+  assert.equal(new Set(CARS.map((c) => c.driver.code)).size, 20, 'unique driver codes');
+  assert.equal(new Set(CARS.map((c) => c.driver.number)).size, 20, 'unique driver numbers');
+  assert.equal(new Set(CARS.map((c) => c.team)).size, 10, 'unique team names');
+  for (const team of TEAMS) {
+    const cars = CARS.filter((c) => c.team === team);
+    assert.equal(cars.length, 2, `${team} fields two cars`);
+    assert.equal(teammateOf(cars[0].id).id, cars[1].id, `${team} teammate link is reciprocal`);
+    assert.equal(teammateOf(cars[1].id).id, cars[0].id, `${team} teammate link is reciprocal`);
+  }
   const forbidden =
     /red bull|ferrari|mercedes|mclaren|aston martin|alpine|williams|haas|sauber|audi|racing bulls|rb f1|alphatauri|alphatauri|lotus|senna|hamilton|verstappen|leclerc|norris|schumacher|vettel|alonso|ricciardo|perez|sainz|russell|piastri|antonelli|colapinto|bearman|hulkenberg|bortoleto|tsunoda|lawson|hadjar|stroll|albon|gasly|ocon|doohan|bottas|zhou|guanyu|magnussen|kevin|mick|max |charles|lewis|kimi|george|oscar|lance|fernando|carlos|sergio|daniel|sebastian|michael|ayrton/i;
   for (const car of CARS) {
@@ -82,21 +93,87 @@ test('cars: 12 original team/car specs with unique identities and finite setups'
     assert.ok(carRating(car) >= 70 && carRating(car) <= 100, `${car.id} rating`);
   }
   assert.equal(carById('vulcano').id, 'vulcano');
-  assert.equal(carIndex('argento'), 1);
+  assert.equal(carIndex('argento'), 2);
   assert.equal(carIndex('nope'), 0, 'unknown car falls back to the first');
 });
 
-test('cars: rivals exclude the player car and form a five-car grid', () => {
-  for (const car of CARS.slice(0, 4)) {
+test('cars: rivals exclude the player car and form a 19-car Grand Prix field', () => {
+  for (const car of CARS.slice(0, 6)) {
     const rivals = rivalCars(car.id);
-    assert.equal(rivals.length, 5, 'five rivals');
+    assert.equal(rivals.length, 19, 'nineteen rivals');
     assert.ok(rivals.every((r) => r.car.id !== car.id), 'player car is not reused by AI');
-    assert.equal(new Set(rivals.map((r) => r.car.id)).size, 5, 'distinct rivals');
+    assert.equal(new Set(rivals.map((r) => r.car.id)).size, 19, 'distinct rivals');
+    const mate = teammateOf(car.id);
+    assert.ok(rivals.some((r) => r.car.id === mate.id), 'team-mate is on the grid');
     for (const r of rivals) {
       assert.ok(r.pace > 0.9 && r.pace < 1.05, 'sensible pace factor');
       assert.ok(r.car.driver && r.car.colors, 'rival carries a full car spec');
     }
   }
+});
+
+// ----------------------------------------------------------------- weather ---
+test('weather: conditions, tyres and grip trade-offs are coherent', () => {
+  assert.deepEqual(WEATHER_ORDER, ['clear', 'cloudy', 'fog', 'light_rain', 'heavy_rain', 'storm']);
+  assert.deepEqual(WEATHER_SETTINGS, ['auto', ...WEATHER_ORDER]);
+  assert.deepEqual(TYRE_ORDER, ['soft', 'medium', 'hard', 'intermediate', 'wet']);
+  assert.deepEqual(TYRE_SETTINGS, ['auto', ...TYRE_ORDER]);
+  for (const id of WEATHER_ORDER) {
+    const w = WEATHERS[id];
+    assert.equal(w.id, id);
+    assert.ok(w.label && w.short && w.icon && w.desc, `${id} presentation text`);
+    assert.ok(w.wetness >= 0 && w.wetness <= 1, `${id} wetness range`);
+    assert.ok(w.trackGrip > 0.5 && w.trackGrip <= 1, `${id} track grip`);
+    assert.ok(w.aiPace > 0.5 && w.aiPace <= 1, `${id} AI pace`);
+    assert.ok(w.rain >= 0 && w.rain <= 1 && w.fog >= 0 && w.fog <= 1 && w.cloud >= 0 && w.cloud <= 1);
+  }
+  assert.ok(WEATHERS.clear.wetness === 0 && WEATHERS.storm.wetness === 1);
+  assert.ok(WEATHERS.storm.trackGrip < WEATHERS.heavy_rain.trackGrip && WEATHERS.heavy_rain.trackGrip < WEATHERS.light_rain.trackGrip && WEATHERS.light_rain.trackGrip < WEATHERS.clear.trackGrip);
+  assert.ok(WEATHERS.storm.aiPace < WEATHERS.clear.aiPace, 'AI slows in storms');
+  for (const id of TYRE_ORDER) {
+    const t = TYRES[id];
+    assert.equal(t.id, id);
+    assert.ok(t.label && t.short && /^#[0-9a-f]{6}$/i.test(t.color) && t.desc, `${id} presentation`);
+    assert.ok(t.dryGrip > 0 && t.wetGrip > 0 && t.wear > 0, `${id} numbers`);
+  }
+  const circuit = circuitById('it-1922');
+  assert.equal(resolveWeather(circuit, 'clear', 1).id, 'clear', 'explicit weather wins');
+  assert.equal(resolveWeather(circuit, 'storm', 1).id, 'storm');
+  const autoA = resolveWeather(circuit, 'auto', 42);
+  const autoB = resolveWeather(circuit, 'auto', 42);
+  assert.equal(autoA.id, autoB.id, 'auto weather is deterministic for a seed');
+  assert.ok(WEATHER_ORDER.includes(autoA.id));
+  const seen = new Set();
+  for (let seed = 1; seed <= 80; seed++) seen.add(resolveWeather(circuit, 'auto', seed).id);
+  assert.ok(seen.has('clear') && seen.size >= 3, 'auto weather gives variety');
+  const wetSeen = new Set();
+  for (let seed = 1; seed <= 80; seed++) wetSeen.add(resolveWeather(circuitById('be-1925'), 'auto', seed).id);
+  assert.ok(wetSeen.has('light_rain') || wetSeen.has('heavy_rain') || wetSeen.has('storm'), 'wet-prone circuits get rain');
+  assert.equal(bestTyre(WEATHERS.clear), 'medium');
+  assert.equal(bestTyre(WEATHERS.light_rain), 'intermediate');
+  assert.equal(bestTyre(WEATHERS.heavy_rain), 'wet');
+  assert.equal(bestTyre(WEATHERS.storm), 'wet');
+  assert.equal(resolveTyre('auto', WEATHERS.clear).id, 'medium');
+  assert.equal(resolveTyre('soft', WEATHERS.storm).id, 'soft', 'player can gamble on any compound');
+  assert.equal(weatherLabel('auto'), 'Auto');
+  assert.equal(weatherLabel('fog'), 'Foggy');
+  assert.equal(tyreLabel('auto'), 'Auto');
+  assert.equal(tyreLabel('intermediate'), 'Intermediate');
+  // Compound trade-offs: soft is best in the dry, wet best in heavy rain.
+  assert.ok(tyreGrip(WEATHERS.clear, 'soft') > tyreGrip(WEATHERS.clear, 'medium'));
+  assert.ok(tyreGrip(WEATHERS.clear, 'medium') > tyreGrip(WEATHERS.clear, 'hard'));
+  assert.ok(tyreGrip(WEATHERS.heavy_rain, 'wet') > tyreGrip(WEATHERS.heavy_rain, 'intermediate'));
+  assert.ok(tyreGrip(WEATHERS.heavy_rain, 'intermediate') > tyreGrip(WEATHERS.heavy_rain, 'medium'));
+  assert.ok(tyreGrip(WEATHERS.heavy_rain, 'medium') > tyreGrip(WEATHERS.heavy_rain, 'soft'));
+  assert.ok(tyreGrip(WEATHERS.clear, 'medium') > tyreGrip(WEATHERS.heavy_rain, 'medium'), 'wet track has less grip');
+  assert.ok(tyreGrip(WEATHERS.clear, 'soft', 0) > tyreGrip(WEATHERS.clear, 'soft', 100), 'tyre wear costs grip');
+  const softLoss = 1 - tyreGrip(WEATHERS.clear, 'soft', 100) / tyreGrip(WEATHERS.clear, 'soft', 0);
+  const hardLoss = 1 - tyreGrip(WEATHERS.clear, 'hard', 100) / tyreGrip(WEATHERS.clear, 'hard', 0);
+  assert.ok(hardLoss < softLoss, 'hards wear slower');
+  assert.ok(compoundPace('soft', WEATHERS.clear) > compoundPace('medium', WEATHERS.clear));
+  assert.ok(compoundPace('soft', WEATHERS.clear) > compoundPace('hard', WEATHERS.clear));
+  assert.ok(compoundPace('wet', WEATHERS.storm) > compoundPace('soft', WEATHERS.storm));
+  assert.ok(WET_PRONE.has('be-1925') && WET_PRONE.has('gb-1948') && WET_PRONE.has('jp-1962'));
 });
 
 // ---------------------------------------------------------------- circuits ---
@@ -298,7 +375,7 @@ test('collision: barriers push cars back onto the circuit and kill outward speed
 test('race: countdown lights out, solo modes and DRS/target helpers', () => {
   const car = carById('vulcano');
   const circuit = circuitById('it-1922');
-  for (const [mode, expectedEntries, expectedLaps] of [['cruise', 1, Infinity], ['timeattack', 1, 3], ['gp', 6, 3]]) {
+  for (const [mode, expectedEntries, expectedLaps] of [['cruise', 1, Infinity], ['timeattack', 1, 3], ['gp', 20, 3]]) {
     const s = new RaceSession({ mode, circuit, playerCar: car, settings: DEFAULT_SETTINGS });
     assert.equal(s.mode, mode);
     assert.equal(s.entries.length, expectedEntries, `${mode} entries`);
@@ -311,8 +388,11 @@ test('race: countdown lights out, solo modes and DRS/target helpers', () => {
     assert.ok(MODE_META[mode].label && MODE_META[mode].icon);
     // Initial grid: rivals ahead of the player in GP, player is pole solo.
     if (mode === 'gp') {
-      assert.equal(s.player.gridPos, 5);
+      assert.equal(s.player.gridPos, 19);
       assert.equal(s.entries.length, GRID_SIZE);
+      assert.equal(GRID_SIZE, 20);
+      assert.equal(s.playerTeammate?.isTeammate, true, 'player has a team-mate on the grid');
+      assert.equal(s.rivals.filter((r) => r.isTeammate).length, 1, 'exactly one rival is the team-mate');
       for (const e of s.entries) assert.ok(Number.isFinite(e.physics.x) && Number.isFinite(e.physics.z));
     } else {
       assert.equal(s.player.gridPos, 0);
@@ -356,7 +436,7 @@ test('race: Grand Prix simulation finishes with valid results and standings', ()
   const car = carById('argento');
   const circuit = circuitById('it-1922'); // Monza
   const s = new RaceSession({ mode: 'gp', circuit, playerCar: car, settings: DEFAULT_SETTINGS, seed: 7 });
-  const events = simulateRace(s, { maxSeconds: 420 });
+  const events = simulateRace(s, { maxSeconds: 480 });
   assert.equal(s.phase, 'finished', 'race reaches chequered flag');
   const finish = events.find((e) => e.type === 'finish');
   assert.ok(finish && finish.results, 'finish event carries results');
@@ -371,16 +451,19 @@ test('race: Grand Prix simulation finishes with valid results and standings', ()
   assert.equal(res.circuitId, circuit.id);
   assert.equal(res.circuitName, circuit.name);
   assert.equal(res.totalLaps, 3);
-  assert.equal(res.gridSize, 6);
-  assert.equal(res.standings.length, 6);
-  assert.equal(new Set(res.standings.map((r) => r.place)).size, 6);
-  assert.ok(res.position >= 1 && res.position <= 6);
+  assert.equal(res.gridSize, 20);
+  assert.equal(res.standings.length, 20);
+  assert.equal(new Set(res.standings.map((r) => r.place)).size, 20);
+  assert.ok(res.position >= 1 && res.position <= 20);
+  assert.ok(res.weatherId && res.weatherLabel && res.tyreId && res.tyreColor, 'results carry weather + tyre metadata');
+  assert.ok(res.teammate && res.teammate.code && res.teammate.place >= 1 && res.teammate.place <= 20, 'results carry team-mate summary');
+  assert.ok(res.standings.filter((r) => r.isTeammate).length === 1, 'standings flag the team-mate');
   const playerRow = res.standings.find((r) => r.isPlayer);
   assert.equal(playerRow.place, res.position);
   assert.equal(playerRow.code, car.driver.code);
   assert.ok(res.bestLap != null && res.bestLap > circuit.targetLapS * 0.7 && res.bestLap < circuit.targetLapS * 1.6, `plausible best lap ${res.bestLap}`);
   assert.ok(Math.abs(res.bestLap - circuit.targetLapS) / circuit.targetLapS < 0.25, 'AI-driven lap close to target');
-  assert.ok(res.totalTime > 150 && res.totalTime < 420);
+  assert.ok(res.totalTime > 150 && res.totalTime < 480);
   assert.ok(res.topSpeedKmh > 200 && res.topSpeedKmh < 380);
   assert.equal(res.laps.length, 3);
   assert.equal(res.standings[0].gapToWinner, 0);
@@ -395,6 +478,69 @@ test('race: Grand Prix simulation finishes with valid results and standings', ()
   // Frozen session: further updates do nothing.
   const more = s.update(DT, { throttle: 1 });
   assert.equal(more.length, 0);
+});
+
+test('race: selected weather and tyres reach the session and slow wet laps', () => {
+  const car = carById('vulcano');
+  const circuit = circuitById('au-1953'); // Albert Park
+  const make = (weather, tyre) =>
+    new RaceSession({
+      mode: 'timeattack',
+      circuit,
+      playerCar: car,
+      settings: { ...DEFAULT_SETTINGS, gameplay: { ...DEFAULT_SETTINGS.gameplay, weather, tyre } },
+      seed: 5,
+    });
+  const dry = make('clear', 'soft');
+  const wet = make('storm', 'wet');
+  assert.equal(dry.weather.id, 'clear');
+  assert.equal(dry.player.compound, 'soft');
+  assert.equal(wet.weather.id, 'storm');
+  assert.equal(wet.player.compound, 'wet');
+  assert.ok(typeof wet.results === 'object' || wet.results === null);
+  const run = (s, seconds) => {
+    const events = [];
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      const input = s.phase === 'racing' ? s.aiInput(s.player, DT) : {};
+      events.push(...s.update(DT, input));
+    }
+    return events;
+  };
+  run(dry, COUNTDOWN_TIME + 40);
+  run(wet, COUNTDOWN_TIME + 40);
+  assert.ok(dry.player.progress > 0 && wet.player.progress > 0);
+  assert.ok(dry.player.progress > wet.player.progress * 1.03, `wet lap is slower (${dry.player.progress.toFixed(1)} vs ${wet.player.progress.toFixed(1)})`);
+  // Grand Prix uses the automatic compound for the weather on every rival.
+  const gpWet = new RaceSession({
+    mode: 'gp', circuit, playerCar: car,
+    settings: { ...DEFAULT_SETTINGS, gameplay: { ...DEFAULT_SETTINGS.gameplay, weather: 'heavy_rain', tyre: 'soft' } },
+    seed: 9,
+  });
+  assert.equal(gpWet.weather.id, 'heavy_rain');
+  assert.equal(gpWet.player.compound, 'soft', 'player may choose a risky dry tyre');
+  assert.ok(gpWet.rivals.every((r) => r.compound === 'wet'), 'AI fits full wets');
+  assert.equal(gpWet.results, null);
+});
+
+test('race: team-mate pace follows how well the player is driving', () => {
+  const car = carById('vulcano');
+  const circuit = circuitById('it-1922');
+  const s = new RaceSession({ mode: 'gp', circuit, playerCar: car, settings: DEFAULT_SETTINGS, seed: 13 });
+  const mate = s.playerTeammate;
+  assert.ok(mate && mate.isTeammate);
+  assert.equal(mate.car.id, car.teammate, 'player team-mate is the sister car');
+  // Drive well: smooth AI-pace running lifts the team-mate's form and pace.
+  for (let i = 0; i < Math.round((COUNTDOWN_TIME + 35) / DT); i++) {
+    const input = s.phase === 'racing' ? s.aiInput(s.player, DT) : {};
+    s.update(DT, input);
+  }
+  assert.ok(s.teammateForm > 0.05, `strong player form lifts team-mate (${s.teammateForm.toFixed(2)})`);
+  assert.ok(mate.pace > mate.basePace, 'team-mate target pace benefits from player form');
+  const boosted = mate.pace;
+  // Now sit still: the form (and the team-mate's pace) falls away again.
+  for (let i = 0; i < Math.round(70 / DT); i++) s.update(DT, {});
+  assert.ok(s.teammateForm < -0.05, `poor player form lowers team-mate (${s.teammateForm.toFixed(2)})`);
+  assert.ok(mate.pace < boosted && mate.pace < mate.basePace, 'team-mate pace drops with player form');
 });
 
 test('race: Time Attack simulation awards a medal and solo results', () => {
@@ -585,7 +731,9 @@ test('settings: sanitising, persistence shape and profile defaults', () => {
   const def = normalizeSettings(null);
   assert.deepEqual(Object.keys(def).sort(), ['assists', 'audio', 'controls', 'gameplay', 'graphics', 'hud', 'layout']);
   assert.equal(def.audio.master, DEFAULT_SETTINGS.audio.master);
-  assert.equal(def.gameplay.gridSize, 6);
+  assert.equal(def.gameplay.gridSize, 20);
+  assert.equal(def.gameplay.weather, 'auto');
+  assert.equal(def.gameplay.tyre, 'auto');
   assert.equal(def.assists.autoBrake, true, 'new players get auto braking by default');
   assert.equal(def.assists.stability, true, 'stability control on by default');
   assert.ok(def.assists.steering > 0 && def.assists.steering <= 1, 'some steering assist by default');
@@ -593,7 +741,7 @@ test('settings: sanitising, persistence shape and profile defaults', () => {
   const dirty = normalizeSettings({
     audio: { master: 5, music: -2, sfx: 0.4, engine: 0.3, muted: true },
     graphics: { quality: 'ultra', particles: 99, cameraShake: 9, speedFx: false, showFps: true },
-    gameplay: { camera: 'orbit', autoDrs: false, racingLine: true, gridSize: 99 },
+    gameplay: { camera: 'orbit', autoDrs: false, racingLine: true, gridSize: 99, weather: 'snow', tyre: 'slick' },
     assists: { steering: 9, autoBrake: false, stability: false },
     controls: { steering: 'joystick' },
     hud: { showSpeed: false, showLapTimes: false, showTower: false, showPrediction: false },
@@ -609,7 +757,12 @@ test('settings: sanitising, persistence shape and profile defaults', () => {
   assert.equal(dirty.graphics.speedFx, false);
   assert.equal(dirty.gameplay.camera, 'chase');
   assert.equal(dirty.gameplay.autoDrs, false);
-  assert.equal(dirty.gameplay.gridSize, 6);
+  assert.equal(dirty.gameplay.gridSize, 20);
+  assert.equal(dirty.gameplay.weather, 'auto', 'unknown weather falls back to auto');
+  assert.equal(dirty.gameplay.tyre, 'auto', 'unknown tyre falls back to auto');
+  const chosen = normalizeSettings({ gameplay: { weather: 'heavy_rain', tyre: 'wet' } });
+  assert.equal(chosen.gameplay.weather, 'heavy_rain');
+  assert.equal(chosen.gameplay.tyre, 'wet');
   assert.equal(dirty.assists.steering, 1, 'assist range clamped to 0..1');
   assert.equal(dirty.assists.autoBrake, false);
   assert.equal(dirty.assists.stability, false);
@@ -707,6 +860,28 @@ test('static: data files and UI markup stay in sync', () => {
   const conf = readFileSync(path.join(ROOT, 'tools', 'configure_android.py'), 'utf8');
   assert.ok(conf.includes('enterImmersiveMode') && conf.includes('windowFullscreen') && conf.includes('shortEdges'), 'Android build configured for immersive fullscreen');
 
+  // v2.1 thermal + fullscreen + weather + venue guards.
+  const mainSrc = readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
+  const vfxSrc = readFileSync(path.join(ROOT, 'src', 'vfx.js'), 'utf8');
+  const audioSrc = readFileSync(path.join(ROOT, 'src', 'audio.js'), 'utf8');
+  const worldSrc = readFileSync(path.join(ROOT, 'src', 'trackWorld.js'), 'utf8');
+  const landSrc = readFileSync(path.join(ROOT, 'src', 'landmarks.js'), 'utf8');
+  assert.ok(!/StatusBar|@capacitor\/status-bar/.test(mainSrc), 'no conflicting Capacitor StatusBar calls');
+  assert.ok(!/backdrop-filter|backdropFilter/.test(css), 'no expensive backdrop blur in CSS');
+  assert.ok(mainSrc.includes('antialias: false'), 'WebGL antialias disabled for heat');
+  assert.ok(mainSrc.includes('MENU_FPS') && mainSrc.includes('RACE_FPS'), 'menu/race frame cadence caps');
+  assert.ok(/state === 'paused' \|\| state === 'results'/.test(mainSrc), 'paused/results skip rendering');
+  assert.ok(mainSrc.includes('MIN_RENDER_SCALE') && mainSrc.includes('handleAdaptiveQuality'), 'dynamic resolution governor');
+  assert.ok(mainSrc.includes('setWeather(session.weather)'), 'race weather wired into visuals/audio');
+  assert.ok(vfxSrc.includes('setWeather') && vfxSrc.includes('rainLevel') && vfxSrc.includes('wetness'), 'rain + spray VFX');
+  assert.ok(audioSrc.includes('setWeather') && audioSrc.includes('rainLevel'), 'rain audio bed');
+  assert.ok(!/CROWD|spectator/i.test(worldSrc.replace(/\/\/[^\n]*No spectators[^\n]*/g, '')), 'grandstands have no spectators');
+  assert.ok(worldSrc.includes('EMPTY modern stands'), 'empty grandstands explicitly built');
+  assert.ok(landSrc.includes('shanghai') && landSrc.includes('bahrain') && landSrc.includes('monaco') && landSrc.includes('singapore') && landSrc.includes('vegas'), 'location-specific landmarks');
+  for (const hook of ['SYSTEM_UI_FLAG_IMMERSIVE_STICKY', 'FLAG_FULLSCREEN', 'onWindowFocusChanged', 'WindowInsetsController', 'LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS', 'enterImmersiveMode']) {
+    assert.ok(conf.includes(hook), `Android fullscreen hook ${hook}`);
+  }
+  assert.ok(html.includes('id="home-weather-chip"') && html.includes('id="home-tyre-chip"') && html.includes('id="hud-weather"') && html.includes('id="hud-tyre"'), 'weather/tyre UI present');
   // Circuit dataset metadata.
   const raw = JSON.parse(readFileSync(path.join(ROOT, 'src', 'data', 'circuits.json'), 'utf8'));
   assert.equal(raw.circuits.length, CIRCUITS.length);

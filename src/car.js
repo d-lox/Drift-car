@@ -90,38 +90,68 @@ function buildBody(spec, withDetails = true) {
   b.addBox(0, 0.25, -2.86, 0.16, 0.07, 0.04, secondary);
 
   // ---- cockpit, driver, halo ------------------------------------------------
-  b.addBox(0, 0.655, -0.34, 0.5, 0.055, 0.58, DARK);
-  b.addGeometry(new THREE.SphereGeometry(0.158, 14, 10), composeMatrix(0, 0.7, -0.3), c.helmet);
-  b.addBox(0, 0.715, -0.452, 0.2, 0.058, 0.045, '#07090d'); // visor
-  b.addBox(0, 0.852, -0.3, 0.06, 0.03, 0.26, c.helmetStripe);
-  b.addBox(0, 0.7, -0.33, 0.325, 0.04, 0.06, c.helmetStripe);
-  // halo
-  b.addBox(0, 0.74, -0.6, 0.075, 0.24, 0.08, halo);
-  b.addBox(0, 0.862, -0.52, 0.64, 0.06, 0.08, halo);
+  // Sculpted cockpit rim + padded surround.
+  b.addTaperedBox(0, 0.645, -0.34, 0.66, 0.48, 0.1, 0.6, 0.12, secondary);
+  b.addBox(0, 0.655, -0.34, 0.44, 0.05, 0.54, DARK);
+  b.addBox(0, 0.672, -0.36, 0.34, 0.035, 0.46, '#0a0c11');
+  // Steering wheel glimpsed inside the cockpit.
+  b.addBox(0, 0.71, -0.5, 0.2, 0.02, 0.1, CARBON_LT, 0, -0.45);
+  b.addBox(0, 0.712, -0.5, 0.08, 0.024, 0.04, accent, 0, -0.45);
+  // Driver helmet with smooth shell, aero stripe and dark visor band.
+  const helmetGeo = new THREE.SphereGeometry(0.16, 18, 12);
+  b.addGeometry(helmetGeo, composeMatrix(0, 0.715, -0.3, 0, 0, 0, 1, 1.02, 1.06), c.helmet);
+  b.addGeometry(new THREE.SphereGeometry(0.165, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.34), composeMatrix(0, 0.716, -0.3, 0, 0, 0, 1, 1.03, 1.06), c.helmetStripe);
+  b.addBox(0, 0.727, -0.463, 0.235, 0.062, 0.03, '#06080c');
+  b.addBox(0, 0.727, -0.459, 0.215, 0.034, 0.028, '#27364f');
+  b.addBox(0, 0.79, -0.2, 0.14, 0.035, 0.22, c.helmetStripe); // rear helmet fin
+  b.addBox(0, 0.645, -0.34, 0.32, 0.05, 0.36, '#101218'); // HANS / collar
+  // Halo: sculpted titanium hoop with rounded top bar, swept side arms and
+  // the central front strut.
+  b.addGeometry(cylinderGeo(0.045, 0.68, 10), composeMatrix(0, 0.868, -0.52, 0, 0, 0), halo);
+  b.addBox(0, 0.765, -0.585, 0.085, 0.32, 0.09, halo, 0, -0.32);
+  b.addBox(0, 0.875, -0.585, 0.15, 0.075, 0.12, halo);
   for (const sx of [-1, 1]) {
-    b.addBox(sx * 0.33, 0.845, -0.15, 0.07, 0.06, 0.76, halo, 0, 0, sx * 0.12);
-    b.addBox(sx * 0.4, 0.64, -0.02, 0.05, 0.34, 0.09, halo);
+    rod(b, [sx * 0.33, 0.868, -0.52], [sx * 0.39, 0.845, -0.12], 0.062, halo);
+    b.addBox(sx * 0.395, 0.835, -0.1, 0.075, 0.062, 0.72, halo, 0, 0, sx * 0.08);
+    rod(b, [sx * 0.4, 0.82, -0.05], [sx * 0.43, 0.66, 0.02], 0.055, halo);
+    b.addBox(sx * 0.43, 0.63, 0.03, 0.085, 0.16, 0.13, halo, 0, 0, sx * 0.1);
   }
-  b.addBox(0, 0.842, 0.215, 0.68, 0.065, 0.085, halo);
+  b.addBox(0, 0.84, 0.27, 0.78, 0.07, 0.09, halo);
   // cockpit padded headrest
   for (const sx of [-1, 1]) {
-    b.addBox(sx * 0.3, 0.69, -0.28, 0.1, 0.14, 0.42, secondary);
+    b.addBox(sx * 0.3, 0.69, -0.28, 0.11, 0.15, 0.44, secondary);
+    b.addBox(sx * 0.3, 0.7, -0.08, 0.12, 0.12, 0.08, '#111419');
   }
 
   // ---- sidepods -------------------------------------------------------------
   for (const sx of [-1, 1]) {
-    b.addTaperedBox(sx * 0.56, 0.38, 0.3, 1.32, 0.34, 0.34, 0.46, 0.46, primary, { topFront: 0.02, topRear: 0.03 });
-    b.addBox(sx * 0.56, 0.4, -0.365, 0.27, 0.25, 0.05, DARK); // radiator inlet
-    b.addBox(sx * 0.56, 0.405, -0.375, 0.2, 0.035, 0.05, accent);
-    b.addBox(sx * 0.6, 0.632, 0.2, 0.24, 0.025, 0.86, accent);
-    b.addBox(sx * 0.78, 0.22, 0.2, 0.08, 0.2, 1.3, secondary); // sidepod undercut
-    b.addTaperedBox(sx * 0.44, 0.33, 1.42, 0.86, 0.46, 0.44, 0.2, 0.22, primary);
-    // bargeboard
+    // Multi-section sculpted sidepod: inlet lip, undercut, coke-bottle waist.
+    b.addTaperedBox(sx * 0.56, 0.39, 0.3, 1.34, 0.36, 0.36, 0.5, 0.46, primary, { topFront: 0.02, topRear: 0.05 });
+    b.addTaperedBox(sx * 0.6, 0.48, 0.14, 0.94, 0.4, 0.3, 0.44, 0.26, primary, { topFront: 0.045, topRear: 0.03 });
+    b.addBox(sx * 0.56, 0.41, -0.37, 0.3, 0.27, 0.055, DARK); // radiator inlet
+    b.addBox(sx * 0.56, 0.545, -0.375, 0.33, 0.03, 0.06, primary);
+    b.addBox(sx * 0.56, 0.41, -0.382, 0.22, 0.04, 0.055, accent);
+    b.addBox(sx * 0.56, 0.275, -0.375, 0.24, 0.035, 0.055, CARBON_LT);
+    // top accent blade running along the sidepod shoulder
+    b.addBox(sx * 0.63, 0.648, 0.2, 0.2, 0.022, 0.92, accent, 0, 0, sx * -0.08);
+    // cooling louvres near the rear of the sidepod
+    for (let l = 0; l < 5; l++) {
+      b.addBox(sx * 0.59, 0.66, 0.42 + l * 0.09, 0.26, 0.02, 0.045, DARK, 0, 0.06);
+    }
+    b.addBox(sx * 0.8, 0.235, 0.22, 0.08, 0.22, 1.3, secondary); // sidepod undercut
+    b.addBox(sx * 0.845, 0.13, 0.1, 0.05, 0.06, 1.0, CARBON_LT); // floor edge wing
+    b.addTaperedBox(sx * 0.44, 0.33, 1.42, 0.88, 0.46, 0.45, 0.2, 0.22, primary, { topFront: 0.02, topRear: 0.02 });
+    // bargeboard stack
     b.addTaperedBox(sx * 0.76, 0.27, -0.58, 0.5, 0.03, 0.24, 0.03, 0.1, CARBON_LT);
+    b.addTaperedBox(sx * 0.79, 0.3, -0.48, 0.28, 0.03, 0.16, 0.03, 0.08, accent);
     // mirror on stalk
     if (withDetails) {
-      b.addBox(sx * 0.66, 0.71, -0.43, 0.17, 0.075, 0.1, accent);
+      b.addTaperedBox(sx * 0.66, 0.715, -0.43, 0.2, 0.19, 0.085, 0.16, 0.075, accent, { topRear: 0.01 });
+      b.addBox(sx * 0.63, 0.712, -0.532, 0.15, 0.05, 0.015, '#22314a'); // mirror glass
       b.addBox(sx * 0.56, 0.66, -0.42, 0.12, 0.035, 0.035, DARK);
+      // brake duct intakes beside the front wheels
+      b.addTaperedBox(sx * 0.78, 0.34, -1.86, 0.3, 0.1, 0.16, 0.16, 0.2, CARBON_LT);
+      b.addBox(sx * 0.84, 0.34, -1.72, 0.04, 0.12, 0.18, accent);
     }
   }
 
@@ -150,13 +180,15 @@ function buildBody(spec, withDetails = true) {
 
   // ---- rear wing (main plane, beam wing, pylons, endplates) ------------------
   for (const sx of [-1, 1]) {
-    b.addTaperedBox(sx * 0.52, 0.86, 2.66, 0.44, 0.045, 0.44, 0.045, 0.36, primary);
-    b.addBox(sx * 0.547, 0.86, 2.66, 0.014, 0.14, 0.36, accent);
-    b.addBox(sx * 0.547, 0.7, 2.66, 0.014, 0.05, 0.2, secondary);
+    b.addTaperedBox(sx * 0.52, 0.86, 2.66, 0.5, 0.05, 0.46, 0.045, 0.34, primary, { topFront: 0.06, topRear: 0.02 });
+    b.addBox(sx * 0.553, 0.88, 2.66, 0.014, 0.13, 0.34, accent);
+    b.addBox(sx * 0.553, 0.7, 2.66, 0.014, 0.05, 0.2, secondary);
+    for (let l = 0; l < 3; l++) b.addBox(sx * 0.548, 0.79 - l * 0.06, 2.46, 0.012, 0.035, 0.16, CARBON_LT);
   }
   b.addBox(0, 0.77, 2.64, 1.0, 0.045, 0.4, CARBON, 0, -0.22);
   b.addBox(0, 0.57, 2.7, 0.98, 0.035, 0.24, CARBON, 0, -0.18);
   b.addBox(0, 0.62, 2.58, 0.09, 0.36, 0.18, CARBON);
+  b.addBox(0, 0.7, 2.6, 0.12, 0.16, 0.12, accent); // DRS actuator pod
 
   // ---- suspension wishbones ------------------------------------------------
   if (withDetails) {
@@ -189,17 +221,22 @@ function buildDRSFlap(spec) {
   return b;
 }
 
-function makeWheel(r, width, accent, mats) {
-  const group = new THREE.Group();
-  const tyre = new THREE.Mesh(cylinderGeo(r, width, 26), mats.tyre);
-  tyre.castShadow = true;
-  group.add(tyre);
+function buildWheelGeometry(r, width, accent) {
   const b = new MeshBuilder();
-  addWheelDetails(b, r, width, accent);
-  const detail = new THREE.Mesh(b.build(), mats.detail);
-  detail.castShadow = true;
-  group.add(detail);
-  return group;
+  // Slick tyre body (smooth-shaded cylinder) + subtle shoulder bevel.
+  b.addGeometry(cylinderGeo(r, width, 28), composeMatrix(0, 0, 0), TYRE);
+  b.addGeometry(cylinderGeo(r * 0.965, width + 0.012, 28), composeMatrix(0, 0, 0), '#121216');
+  // Coloured sidewall band, rim, spokes, hub and brake disc glow.
+  b.addGeometry(cylinderGeo(r * 0.74, width + 0.02, 24), composeMatrix(0, 0, 0), '#181a1f');
+  b.addGeometry(cylinderGeo(r * 0.69, width + 0.026, 24), composeMatrix(0, 0, 0), accent);
+  b.addGeometry(cylinderGeo(r * 0.58, width + 0.034, 24), composeMatrix(0, 0, 0), CARBON_LT);
+  b.addGeometry(cylinderGeo(r * 0.5, width + 0.04, 20), composeMatrix(0, 0, 0), STEEL);
+  for (let k = 0; k < 10; k++) {
+    b.addBox(0, 0, 0, width + 0.052, r * 0.9, r * 0.075, k % 2 ? CARBON : DARK, 0, (k * Math.PI) / 10, 0);
+  }
+  b.addGeometry(cylinderGeo(r * 0.22, width + 0.06, 14), composeMatrix(0, 0, 0), accent);
+  b.addGeometry(cylinderGeo(r * 0.1, width + 0.07, 10), composeMatrix(0, 0, 0), '#0b0c10');
+  return b.build();
 }
 
 /**
@@ -211,10 +248,26 @@ export function createF1Car(spec, { shadows = true, details = true } = {}) {
   const group = new THREE.Group();
   group.name = `car-${spec.id}`;
 
+  // Clear-coated paint over carbon: physical material gives the bodywork a
+  // wet, reflective showroom finish without any extra passes.
   const mats = {
-    body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.32, flatShading: true }),
-    detail: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.55, flatShading: true }),
-    tyre: new THREE.MeshStandardMaterial({ color: TYRE, roughness: 0.94, metalness: 0.02 }),
+    body: new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.3,
+      metalness: 0.42,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      reflectivity: 0.85,
+      flatShading: false,
+    }),
+    detail: new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.46,
+      metalness: 0.45,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.25,
+      flatShading: false,
+    }),
     light: new THREE.MeshBasicMaterial({ color: LIGHT_RED }),
   };
 
@@ -235,10 +288,17 @@ export function createF1Car(spec, { shadows = true, details = true } = {}) {
   drsFlap.castShadow = shadows;
   group.add(drsFlap);
 
-  // Wheels: front pair inside steering pivots, rear pair straight on the axle.
+  // Wheels: one shared smooth geometry per axle (front/rear), four meshes.
+  // Keeping each wheel as a single mesh with vertex colours saves ~80 draw
+  // calls across a 20-car grid while still showing detailed rims and tyres.
+  const wheelGeos = [];
   const makeSet = (r, width, x, z) => {
-    const left = makeWheel(r, width, c.accent, mats);
-    const right = makeWheel(r, width, c.accent, mats);
+    const geo = buildWheelGeometry(r, width, c.accent);
+    wheelGeos.push(geo);
+    const left = new THREE.Mesh(geo, mats.detail);
+    const right = new THREE.Mesh(geo, mats.detail);
+    left.castShadow = shadows;
+    right.castShadow = shadows;
     left.position.set(x, r, z);
     right.position.set(-x, r, z);
     return [left, right];
@@ -297,9 +357,11 @@ export function createF1Car(spec, { shadows = true, details = true } = {}) {
     },
     dispose() {
       const shared = new Set(cylCache.values());
+      for (const g of wheelGeos) shared.add(g);
       group.traverse((o) => {
         if (o.isMesh && o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
       });
+      for (const g of wheelGeos) g.dispose();
       for (const key of Object.keys(mats)) mats[key].dispose();
       if (group.parent) group.parent.remove(group);
     },

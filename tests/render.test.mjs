@@ -12,6 +12,7 @@ import { TrackWorld } from '../src/trackWorld.js';
 import { VFX } from '../src/vfx.js';
 import { circuitById, CIRCUITS } from '../src/track.js';
 import { getTrack } from '../src/race.js';
+import { WEATHERS } from '../src/weather.js';
 
 function collect(root) {
   const meshes = [];
@@ -151,6 +152,49 @@ test('trackWorld: all 40 circuits have a theme/look preset that builds', () => {
     assert.ok(entry.theme && entry.time && entry.ground !== undefined, `${entry.id} environment metadata`);
   }
   assert.ok(themes.size >= 5, `varied themes (${[...themes].join(', ')})`);
+});
+
+test('trackWorld + vfx: rain weather darkens the scene and draws streaks and spray', () => {
+  const track = getTrack(circuitById('mc-1929'));
+  const dry = new TrackWorld(track, { quality: 'low', weather: WEATHERS.clear });
+  const wet = new TrackWorld(track, { quality: 'low', weather: WEATHERS.storm });
+  assert.equal(dry.look.wetness, 0);
+  assert.ok(dry.look.rainAmount === 0 && dry.look.cloudAmount === 0);
+  assert.ok(wet.look.wetness > 0.9 && wet.look.rainAmount > 0.9 && wet.look.fogAmount > 0.5);
+  assert.ok(wet.look.fogFar < dry.look.fogFar, 'rain shortens visibility');
+  assert.ok(wet.look.sunI < dry.look.sunI, 'rain dims the sun');
+  assert.notEqual(wet.look.road, dry.look.road, 'wet tarmac is darker');
+  assert.ok(wet.look.landmark === 'monaco' && wet.look.water, 'venue identity preserved in rain');
+  dry.dispose();
+  wet.dispose();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 1000);
+  scene.add(camera);
+  const vfx = new VFX(scene, { particles: 1.0 });
+  vfx.attachCamera(camera);
+  vfx.setViewportHeight(1080);
+  vfx.setWeather(WEATHERS.clear);
+  const st = {
+    x: 0, y: 0.1, z: 0, yaw: 0, vx: 0, vz: 30, speed: 30,
+    slipDeg: 0, lockup: 0, wheelspin: 0, throttle: 1, boostActive: false,
+    offTrack: false, onKerb: false, surface: 'track', braking: 0, wallScrape: 0,
+    wallSide: 1, lateral: 0, cameraShake: 0, speedFx: false,
+  };
+  vfx.update(1 / 60, st, camera);
+  assert.equal(vfx.rain.visible, false, 'no rain in the dry');
+  vfx.setWeather(WEATHERS.heavy_rain);
+  assert.equal(vfx.rain.visible, true);
+  for (let i = 0; i < 30; i++) {
+    vfx.update(1 / 60, { ...st, z: -i * 0.5 }, camera);
+    for (const c of ['x', 'y', 'z']) assert.ok(Number.isFinite(vfx.shakeOffset[c]));
+  }
+  assert.ok(vfx.rainGeo.drawRange.count > 0, 'rain streaks drawn');
+  assert.ok(vfx.rainPositions.every((v) => Number.isFinite(v)), 'rain positions finite');
+  assert.ok(vfx.wetness > 0.8 && vfx.sprayAccum >= 0, 'wetness + spray active');
+  vfx.setWeather(WEATHERS.clear);
+  assert.equal(vfx.rain.visible, false);
+  vfx.dispose();
 });
 
 test('vfx: particle pools, skid marks, shake and speed streaks update safely', () => {

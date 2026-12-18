@@ -8,6 +8,7 @@ const MAX_SKID_QUADS = 1600;
 const MAX_SMOKE = 220;
 const MAX_SPARKS = 160;
 const MAX_STREAKS = 46;
+const MAX_RAIN = 420;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -292,6 +293,40 @@ export class VFX {
     this.glowMesh.frustumCulled = false;
     scene.add(this.glowMesh);
 
+    // ---- Rain streaks (camera-space so they always surround the player) -----
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0xb9d3ff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    const rainPos = new Float32Array(MAX_RAIN * 2 * 3);
+    const rgeo = new THREE.BufferGeometry();
+    rgeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    this.rainPositions = rainPos;
+    this.rainAttr = rgeo.attributes.position;
+    this.rainAttr.setUsage(THREE.DynamicDrawUsage);
+    this.rain = new THREE.LineSegments(rgeo, this.rainMat);
+    this.rain.frustumCulled = false;
+    this.rain.renderOrder = 18;
+    this.rain.visible = false;
+    this.rainGeo = rgeo;
+    this.rainData = [];
+    for (let i = 0; i < MAX_RAIN; i++) {
+      this.rainData.push({
+        x: rand(-16, 16),
+        y: rand(-5, 7),
+        z: rand(-18, 3),
+        len: rand(0.55, 1.35),
+        speed: rand(19, 30),
+      });
+    }
+    this.wetness = 0;
+    this.rainLevel = 0;
+    this.sprayAccum = 0;
+
     this.smokeAccum = 0;
     this.dustAccum = 0;
     this.boostAccum = 0;
@@ -300,6 +335,14 @@ export class VFX {
     this.shakeTime = 0;
     this.shakeOffset = new THREE.Vector3();
     this.boostLevel = 0;
+  }
+
+  /** Weather drives rain streaks, wet spray and a darker, mistier look. */
+  setWeather(weather) {
+    this.wetness = clamp(Number(weather?.wetness || 0), 0, 1);
+    this.rainLevel = clamp(Number(weather?.rain || 0), 0, 1);
+    this.rainMat.opacity = 0.18 + this.rainLevel * 0.32;
+    this.rain.visible = this.rainLevel > 0.01;
   }
 
   setQuality(particles) {
@@ -315,9 +358,12 @@ export class VFX {
 
   attachCamera(camera) {
     if (this.streaks.parent) this.streaks.parent.remove(this.streaks);
+    if (this.rain.parent) this.rain.parent.remove(this.rain);
     if (camera) {
       if (!this.streaks.parent) camera.add(this.streaks);
+      if (!this.rain.parent) camera.add(this.rain);
       this.streaks.position.set(0, 0, 0);
+      this.rain.position.set(0, 0, 0);
     }
   }
 
@@ -484,6 +530,24 @@ export class VFX {
       this.smokeAccum = 0;
     }
 
+    // Rain spray kicked up behind the rear tyres on a wet track.
+    if (this.wetness > 0.2 && speed > 12) {
+      const rate = clamp(speed * 0.42, 5, 46) * this.wetness * this.amount;
+      this.sprayAccum += dt * rate;
+      let guard = 0;
+      while (this.sprayAccum >= 1 && guard++ < 6) {
+        this.sprayAccum -= 1;
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const lx = side * 0.76 + rand(-0.15, 0.15);
+        const lz = 1.62 + rand(-0.2, 0.3);
+        const px = st.x + rx * lx + fx * -lz;
+        const pz = st.z + rz * lx + fz * -lz;
+        this.emitDust(px, (st.y ?? 0) + 0.16, pz, st.vx || 0, st.vz || 0, '#cfdbe8');
+      }
+    } else {
+      this.sprayAccum = 0;
+    }
+
     // Off-track dust / grass clippings.
     if (st.offTrack && speed > 5) {
       this.dustAccum += dt * clamp(speed * 0.55, 4, 46) * this.amount;
@@ -583,6 +647,35 @@ export class VFX {
       this.streakAttr.needsUpdate = true;
     }
 
+    // Falling rain streaks in camera space.
+    if (this.rainLevel > 0.01) {
+      this.rain.visible = true;
+      const count = Math.max(1, Math.round(MAX_RAIN * this.rainLevel * clamp(this.amount, 0.35, 1.2)));
+      const p = this.rainPositions;
+      const slant = 0.18 + this.rainLevel * 0.16;
+      for (let i = 0; i < count; i++) {
+        const d = this.rainData[i];
+        d.y -= d.speed * dt;
+        d.z += d.speed * 0.16 * dt;
+        if (d.y < -5) {
+          d.y = 6 + Math.random() * 2;
+          d.x = rand(-16, 16);
+          d.z = rand(-20, 1);
+        }
+        const o = i * 6;
+        p[o] = d.x;
+        p[o + 1] = d.y;
+        p[o + 2] = d.z;
+        p[o + 3] = d.x + slant * d.len;
+        p[o + 4] = d.y + d.len;
+        p[o + 5] = d.z;
+      }
+      this.rainGeo.setDrawRange(0, count * 2);
+      this.rainAttr.needsUpdate = true;
+    } else {
+      this.rain.visible = false;
+    }
+
     this.smoke.update(dt);
     this.dust.update(dt);
     this.sparks.update(dt);
@@ -620,6 +713,7 @@ export class VFX {
     this.sparkAccum = 0;
     this.boostAccum = 0;
     this.boostLevel = 0;
+    this.sprayAccum = 0;
     this.shake = 0;
     this.glowMesh.visible = false;
     this.shakeOffset.set(0, 0, 0);
@@ -632,9 +726,11 @@ export class VFX {
       if (m.parent) m.parent.remove(m);
       if (m.geometry) m.geometry.dispose();
     }
-    for (const m of [this.skidMaterial, this.smoke.material, this.dust.material, this.sparks.material, this.boost.material, this.streakMat, this.glowMat]) m.dispose();
+    for (const m of [this.skidMaterial, this.smoke.material, this.dust.material, this.sparks.material, this.boost.material, this.streakMat, this.glowMat, this.rainMat]) m.dispose();
     if (this.streaks.parent) this.streaks.parent.remove(this.streaks);
+    if (this.rain.parent) this.rain.parent.remove(this.rain);
     this.streakGeo.dispose();
+    this.rainGeo.dispose();
     if (this.dotTex) this.dotTex.dispose();
     this.scene = s;
   }

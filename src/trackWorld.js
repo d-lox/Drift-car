@@ -5,10 +5,15 @@
 
 import * as THREE from 'three';
 import { MeshBuilder, composeMatrix } from './meshBuilder.js';
+import { buildLandmarks, LANDMARK_CYL, LANDMARK_SPH } from './landmarks.js';
 
 const ICO = new THREE.IcosahedronGeometry(1, 0);
 const CONE = new THREE.ConeGeometry(1, 1, 6);
-const CROWD = ['#ff4d5a', '#ffd166', '#4ea8ff', '#f4f6f8', '#35d0ba', '#ff9f43', '#b28dff', '#ff7eb6', '#7bd389'];
+const TYRE_CYL = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 10);
+const TOWER_WHEEL = new THREE.TorusGeometry(1, 0.06, 6, 28);
+const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 12);
+const UNIT_SPH = new THREE.SphereGeometry(1, 12, 8);
+const FLAG_COLS = ['#ff2d3f', '#1f3fd6', '#ffd400', '#00c2b2', '#ff7a00', '#6b2bd9', '#f4f6f8'];
 
 const PALETTES = {
   park: { skyTop: '#2a78d4', skyHorizon: '#bfe1f3', sun: '#fff2d8', hemiSky: '#e0f0ff', hemiGround: '#6b7c58', sunI: 2.2, hemiI: 1.35, grassA: '#4d9a45', grassB: '#40893d', runoff: 'grass', barrier: '#cbd0d8', stripe: '#e23345', tree: 'oak', density: 0.95, buildings: 0, stand: 1, water: '#1c9cc0' },
@@ -22,6 +27,51 @@ const PALETTES = {
 };
 PALETTES.city = { ...PALETTES.city };
 PALETTES.urban = { ...PALETTES.city };
+
+// Per-venue identity: correct vegetation and landmark set for the real
+// location, while every model remains original procedural geometry.
+const VENUES = {
+  'cn-2004': { tree: 'oak', density: 0.9, buildings: 0.42, landmark: 'shanghai', stand: 1 },
+  'bh-2002': { tree: 'palm', density: 0.32, buildings: 0, landmark: 'bahrain' },
+  'sg-2008': { tree: 'palm', density: 0.35, buildings: 1, landmark: 'singapore' },
+  'gb-1948': { tree: 'oak', density: 1.3, buildings: 0.04, landmark: 'silverstone' },
+  'be-1925': { tree: 'pine', density: 1.7, buildings: 0.08, landmark: 'spa' },
+  'jp-1962': { tree: 'mixed', density: 1.5, buildings: 0.05, landmark: 'suzuka' },
+  'it-1922': { tree: 'oak', density: 1.35, buildings: 0.05, landmark: 'monza' },
+  'us-2023': { tree: 'palm', density: 0.22, buildings: 1, landmark: 'vegas' },
+  'ae-2009': { tree: 'palm', density: 0.36, buildings: 0.8, landmark: 'yas', waterColor: '#168fc0' },
+  'mx-1962': { tree: 'oak', density: 0.75, buildings: 0.22, landmark: 'mexico' },
+  'au-1953': { tree: 'oak', density: 1.05, buildings: 0.18, landmark: 'albert', waterColor: '#1c9cc4' },
+  'ca-1978': { tree: 'oak', density: 1.05, buildings: 0.12, landmark: 'montreal', waterColor: '#1a9cc0' },
+  'br-1940': { tree: 'oak', density: 1.1, buildings: 0.32, landmark: 'interlagos' },
+  'at-1969': { tree: 'pine', density: 1.5, buildings: 0.04, landmark: 'spielberg' },
+  'es-1991': { tree: 'oak', density: 1.0, buildings: 0.04, landmark: 'catalunya' },
+  'us-2012': { tree: 'oak', density: 0.95, buildings: 0.08, landmark: 'cota' },
+  'nl-1948': { tree: 'dune', density: 0.6, buildings: 0.05, landmark: 'zandvoort' },
+  'it-1953': { tree: 'oak', density: 1.15, buildings: 0.12, landmark: 'imola' },
+  'it-1914': { tree: 'pine', density: 1.45, buildings: 0.02, landmark: 'mugello' },
+  'de-1927': { tree: 'pine', density: 1.6, buildings: 0.05, landmark: 'nurburgring' },
+  'de-1932': { tree: 'pine', density: 1.3, buildings: 0.15, landmark: 'hockenheim' },
+  'hu-1986': { tree: 'oak', density: 1.0, buildings: 0.04, landmark: 'hungaroring' },
+  'es-2026': { tree: 'oak', density: 0.3, landmark: 'madring' },
+  'my-1999': { tree: 'palm', density: 0.85, buildings: 0.22, landmark: 'sepang' },
+  'br-1977': { tree: 'palm', density: 0.5, buildings: 0.45, landmark: 'jacarepagua', waterColor: '#1aa2c8' },
+  'pt-2008': { tree: 'oak', density: 0.9, buildings: 0.08, landmark: 'portimao' },
+  'ar-1952': { tree: 'oak', density: 1.0, buildings: 0.3, landmark: 'argentina' },
+  'pt-1972': { tree: 'oak', density: 0.85, buildings: 0.35, landmark: 'estoril', waterColor: '#1a94bd' },
+  'fr-1969': { tree: 'pine', density: 0.85, buildings: 0.03, landmark: 'ricard' },
+  'fr-1960': { tree: 'oak', density: 1.15, buildings: 0.05, landmark: 'reims' },
+  'tr-2005': { tree: 'oak', density: 0.95, buildings: 0.18, landmark: 'istanbul' },
+  'za-1961': { tree: 'oak', density: 0.85, buildings: 0.12, landmark: 'kyalami' },
+  'ru-2014': { tree: 'palm', density: 0.5, buildings: 0.22, landmark: 'sochi' },
+  'us-1956': { tree: 'pine', density: 1.25, buildings: 0.08, landmark: 'watkins' },
+  'us-1909': { tree: 'oak', density: 0.9, buildings: 0.1, landmark: 'indy' },
+  'mc-1929': { tree: 'palm', density: 0.3, buildings: 1, landmark: 'monaco', waterColor: '#168fc0', palette: ['#f2d6b3', '#e9b8a3', '#f4e6cf', '#e7c18e', '#f6ddc9', '#dfb4b0'] },
+  'us-2022': { tree: 'palm', density: 0.7, buildings: 0.5, landmark: 'miami', palette: ['#ff9bb5', '#8fe3cf', '#ffe6ad', '#9fd0ff', '#ffb38a', '#f7c6e0'] },
+  'sa-2021': { tree: 'palm', density: 0.3, buildings: 0.85, landmark: 'jeddah', waterColor: '#1a94bd', palette: ['#d7dde5', '#e7e2d8', '#bcc7d4', '#cfd8e2', '#f0ede6'] },
+  'az-2016': { tree: 'palm', density: 0.26, buildings: 1, landmark: 'baku', palette: ['#cdb58f', '#d9c39c', '#bfa67e', '#c9b28c'] },
+  'qa-2004': { tree: 'palm', density: 0.28, buildings: 0.05, landmark: 'lusail', palette: ['#d9c7a6', '#c9b48f', '#e2d3b5', '#b8c2cc'] },
+};
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -44,9 +94,15 @@ function hashString(s) {
 }
 
 /** Compose the full colour/mood look for a circuit entry. */
-export function lookFor(entry) {
+export function lookFor(entry, weather = null) {
   const base = PALETTES[entry.theme] || PALETTES.park;
   const p = { ...base };
+  const venue = VENUES[entry.id] || {};
+  if (venue.tree) p.tree = venue.tree;
+  if (venue.density != null) p.density = venue.density;
+  if (venue.buildings != null) p.buildings = venue.buildings;
+  if (venue.stand != null) p.stand = venue.stand;
+  if (venue.waterColor) p.water = venue.waterColor;
   const runner = entry.ground === 'sand' ? 'gravel' : entry.ground === 'urban' ? 'concrete' : base.runoff;
   const night = entry.time === 'night';
   const golden = entry.time === 'golden';
@@ -125,11 +181,40 @@ export function lookFor(entry) {
     grassA = '#396a3c';
     grassB = '#2e5a34';
   }
+  // Weather: overcast greys, rain-darkened tarmac and a shorter fog range.
+  const wetness = weather ? Math.max(0, Math.min(1, Number(weather.wetness) || 0)) : 0;
+  const cloud = weather ? Math.max(0, Math.min(1, Number(weather.cloud) || 0)) : 0;
+  const fogAmt = weather ? Math.max(0, Math.min(1, Number(weather.fog) || 0)) : 0;
+  const rainAmt = weather ? Math.max(0, Math.min(1, Number(weather.rain) || 0)) : 0;
+  if (weather) {
+    const grey = cloud * 0.55 + rainAmt * 0.15;
+    skyTop = mixHex(skyTop, night ? '#111827' : '#5c6b80', grey);
+    skyHorizon = mixHex(skyHorizon, night ? '#1c2740' : '#aab7c8', grey * 0.92);
+    sunI *= 1 - cloud * 0.5 - rainAmt * 0.14;
+    hemiI *= 1 - cloud * 0.2 - rainAmt * 0.08;
+    exposure *= 1 - cloud * 0.1;
+    stars *= 1 - cloud;
+    fogColor = mixHex(fogColor, skyHorizon, 0.65);
+    fogNear = Math.max(28, fogNear * (1 - fogAmt * 0.55));
+    fogFar = Math.max(150, fogFar * (1 - fogAmt * 0.55) * (1 - rainAmt * 0.12));
+    road = mixHex(road, '#161b23', wetness * 0.55);
+    roadLine = mixHex(roadLine, '#b9c4d2', wetness * 0.25);
+    runoffColor = mixHex(runoffColor, '#2f3640', wetness * 0.35);
+    grassA = mixHex(grassA, night ? '#16221e' : '#36503c', cloud * 0.32);
+    grassB = mixHex(grassB, night ? '#111b19' : '#2c4433', cloud * 0.32);
+  }
+  const defaultPalette = night ? ['#1c2438', '#222c44', '#18203a', '#26304a'] : ['#8e97a6', '#a2aab8', '#7c8696', '#b3b9c4', '#949ca9', '#c3c7ce'];
+  const buildingPalette = venue.palette || defaultPalette;
   return {
     theme: entry.theme,
     night,
     golden,
     neon: !!entry.neon,
+    wetness,
+    rainAmount: rainAmt,
+    cloudAmount: cloud,
+    fogAmount: fogAmt,
+    landmark: venue.landmark || null,
     skyTop,
     skyHorizon,
     sunColor,
@@ -161,7 +246,7 @@ export function lookFor(entry) {
     rocks: !!p.rocks,
     windowLit,
     windowPalette: entry.neon ? ['#ffd27a', '#7fe9ff', '#ff8fb3', '#ffe6b0', '#a8ffef'] : ['#ffd27a', '#ffe6b0', '#cfd8ff', '#ffc48f'],
-    buildingPalette: night ? ['#1c2438', '#222c44', '#18203a', '#26304a'] : ['#8e97a6', '#a2aab8', '#7c8696', '#b3b9c4', '#949ca9', '#c3c7ce'],
+    buildingPalette,
     cityGround: entry.ground === 'urban',
     water: !!entry.water,
     pit: p.stand > 0,
@@ -171,6 +256,13 @@ export function lookFor(entry) {
 function shiftWarm(hex) {
   const c = new THREE.Color(hex);
   c.lerp(new THREE.Color('#c9a84e'), 0.28);
+  return `#${c.getHexString()}`;
+}
+
+function mixHex(a, b, t) {
+  if (t <= 0) return a;
+  const c = new THREE.Color(a);
+  c.lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
   return `#${c.getHexString()}`;
 }
 
@@ -214,11 +306,12 @@ const SKY_FRAG = /* glsl */ `
 `;
 
 export class TrackWorld {
-  constructor(track, { quality = 'high' } = {}) {
+  constructor(track, { quality = 'high', weather = null } = {}) {
     this.track = track;
     this.entry = track.entry;
     this.quality = quality;
-    this.look = lookFor(track.entry);
+    this.weather = weather;
+    this.look = lookFor(track.entry, weather);
     this.group = new THREE.Group();
     this.group.name = `world-${track.id}`;
     this.chunks = [];
@@ -233,6 +326,7 @@ export class TrackWorld {
     this._buildBase();
     this._buildTrack();
     this._buildScenery();
+    buildLandmarks(this, { ICO, CONE, TORUS: TOWER_WHEEL, CYL: LANDMARK_CYL, SPH: LANDMARK_SPH });
     this._buildStartArea();
     for (const ch of this.chunks) this._finaliseChunk(ch);
     this.update(0, new THREE.Vector3(0, 20, 0));
@@ -307,14 +401,22 @@ export class TrackWorld {
     const wallInner = tr.barrier - 0.95;
     const wallOuter = wallInner + 0.4;
     const groundOuter = wallOuter + (tr.street ? 26 : 72);
-    const midLat = Math.min(groundOuter, wallOuter + 14);
+    // Street circuits on water (Monaco, Singapore, Miami, Jeddah, Baku) keep
+    // water on the -X side and a built-up land strip on the +X side.
+    const extendLand = tr.street && L.water;
     const hwLine = Math.min(hw - 0.18, 6.2);
     const cornerThresh = 0.0085;
     this.wallInner = wallInner;
     this.wallOuter = wallOuter;
 
-    const matteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide });
-    const glossMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.12, side: THREE.DoubleSide });
+    const wet = L.wetness || 0;
+    const matteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 - wet * 0.25, metalness: 0.02 + wet * 0.04, side: THREE.DoubleSide });
+    const glossMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.55 - wet * 0.36,
+      metalness: 0.12 + wet * 0.3,
+      side: THREE.DoubleSide,
+    });
     const lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false });
     this.matteMat = matteMat;
     this.glossMat = glossMat;
@@ -373,6 +475,8 @@ export class TrackWorld {
 
         const corner = Math.abs(tr.curv[i]) > cornerThresh || Math.abs(tr.curv[j]) > cornerThresh;
         for (const sx of [-1, 1]) {
+          const sideOuter = extendLand && sx === 1 ? wallOuter + 72 : groundOuter;
+          const sideMid = Math.min(sideOuter, wallOuter + 14);
           // kerb (corners only) or runoff right up to the barrier
           if (corner) {
             const kc = ((i >> 1) & 1) === 0 ? L.kerbA : L.kerbB;
@@ -398,11 +502,11 @@ export class TrackWorld {
           const patch2 = L.cityGround ? shade(L.grassB, 0.94) : ((i * 40503 >>> 0) % 5 < 2 ? L.grassA : L.grassB);
           const a0 = P(i, sx * wallOuter, 0);
           const a1 = P(j, sx * wallOuter, 0);
-          const b0 = P(i, sx * midLat, 0);
-          const b1 = P(j, sx * midLat, 0);
+          const b0 = P(i, sx * sideMid, 0);
+          const b1 = P(j, sx * sideMid, 0);
           m.addQuad([a0[0], yi, a0[2]], [b0[0], mi, b0[2]], [b1[0], mj, b1[2]], [a1[0], yj, a1[2]], patch);
-          const c0 = P(i, sx * groundOuter, 0);
-          const c1 = P(j, sx * groundOuter, 0);
+          const c0 = P(i, sx * sideOuter, 0);
+          const c1 = P(j, sx * sideOuter, 0);
           m.addQuad([b0[0], mi, b0[2]], [c0[0], this.baseY, c0[2]], [c1[0], this.baseY, c1[2]], [b1[0], mj, b1[2]], patch2);
         }
       }
@@ -482,7 +586,13 @@ export class TrackWorld {
     const pitSide = tr.street ? 0 : -1;
     const standSide = tr.street ? 0 : 1;
 
-    // ---- grandstands (start straight, both zones) --------------------------
+    // ---- grandstands: EMPTY modern stands with seats, roofs and flags -------
+    // No spectators anywhere: tiered concrete bleachers with rows of empty
+    // moulded seats, front hoardings, back wall, cantilever roof, pillars and
+    // flags on the roof line.
+    const seatCols = ['#27406b', '#5b2630', '#2b4a45', '#3d3f52'];
+    const roofCol = L.night ? '#1b2232' : '#cdd4de';
+    const pillarCol = L.night ? '#2a3348' : '#8e97a6';
     if (L.stand && !tr.street) {
       const zones = [
         { from: n - 44, to: n - 8, side: standSide },
@@ -495,22 +605,61 @@ export class TrackWorld {
           const k = ((i % n) + n) % n;
           const ch = this.chunkOf(k);
           const yBase = tr.y[k];
-          for (let tier = 0; tier < 4; tier++) {
-            const lat = (this.wallOuter + 3.4 + tier * 1.25) * z.side;
-            const px = tr.x[k] + tr.rx[k] * lat;
-            const pz = tr.z[k] + tr.rz[k] * lat;
-            const cy = yBase + 0.45 + tier * 0.82;
-            const col = tier % 2 ? '#8d95a3' : '#7c8594';
-            ch.gloss.addBox(px, cy, pz, 1.25, 0.85, 7.8, L.night ? shade(col, 0.55) : col, tr.yaw[k]);
-            const cp = [px, cy + 0.6, pz];
-            const cc = CROWD[Math.floor(rng() * CROWD.length)];
-            ch.gloss.addBox(cp[0], cp[1], cp[2], 0.95, 0.36, 6.9, L.night ? shade(cc, 0.75) : cc, tr.yaw[k]);
+          const yaw = tr.yaw[k];
+          const fx = -Math.sin(yaw);
+          const fz = -Math.cos(yaw);
+          const at = (lat, along = 0) => {
+            const px = tr.x[k] + tr.rx[k] * lat + fx * along;
+            const pz = tr.z[k] + tr.rz[k] * lat + fz * along;
+            return [px, pz];
+          };
+          // Front hoarding / advertising boards facing the track.
+          {
+            const lat = (this.wallOuter + 1.35) * z.side;
+            const [px, pz] = at(lat);
+            const hc = FLAG_COLS[(Math.floor(i / 4) + (z.side > 0 ? 1 : 0)) % FLAG_COLS.length];
+            ch.gloss.addBox(px, yBase + 0.62, pz, 0.22, 1.15, 8.0, L.night ? shade(hc, 0.5) : hc, yaw);
+            ch.gloss.addBox(px, yBase + 1.26, pz, 0.3, 0.12, 8.1, '#dfe5ec', yaw);
           }
-          // back wall and roof canopy
-          const lat = (this.wallOuter + 3.4 + 4 * 1.25 + 0.4) * z.side;
-          const px = tr.x[k] + tr.rx[k] * lat;
-          const pz = tr.z[k] + tr.rz[k] * lat;
-          ch.gloss.addBox(px, yBase + 1.8, pz, 0.4, 3.6, 8.0, L.night ? '#232b3c' : '#59616f', tr.yaw[k]);
+          // Bleacher tiers: concrete step + row of individual empty seats.
+          for (let tier = 0; tier < 5; tier++) {
+            const lat = (this.wallOuter + 2.4 + tier * 1.35) * z.side;
+            const [px, pz] = at(lat);
+            const cy = yBase + 0.36 + tier * 0.72;
+            const stepCol = L.night ? shade(tier % 2 ? '#8d95a3' : '#7c8594', 0.52) : tier % 2 ? '#8d95a3' : '#7c8594';
+            ch.gloss.addBox(px, cy - 0.26, pz, 1.42, 0.52, 8.15, stepCol, yaw);
+            const seatCol = L.night ? shade(seatCols[tier % seatCols.length], 0.6) : seatCols[tier % seatCols.length];
+            for (let sr = 0; sr < 5; sr++) {
+              const along = -3.05 + sr * 1.52;
+              const [sx, sz] = at(lat + 0.12 * z.side, along);
+              ch.gloss.addBox(sx, cy + 0.16, sz, 0.5, 0.13, 0.5, seatCol, yaw);
+              ch.gloss.addBox(sx - tr.rx[k] * 0.2 * z.side, cy + 0.34, sz - tr.rz[k] * 0.2 * z.side, 0.1, 0.36, 0.5, shade(seatCols[tier % seatCols.length], 0.78), yaw);
+            }
+          }
+          // Back wall.
+          const backLat = (this.wallOuter + 2.4 + 5 * 1.35 + 0.55) * z.side;
+          {
+            const [px, pz] = at(backLat);
+            ch.gloss.addBox(px, yBase + 2.6, pz, 0.42, 5.2, 8.2, L.night ? '#232b3c' : '#59616f', yaw);
+            ch.gloss.addBox(px, yBase + 5.24, pz, 0.62, 0.18, 8.3, L.stripe, yaw);
+          }
+          // Roof canopy + support pillars.
+          {
+            const roofLat = (this.wallOuter + 2.4 + 3.1) * z.side;
+            const [px, pz] = at(roofLat);
+            ch.gloss.addBox(px, yBase + 5.75, pz, 9.4, 0.28, 8.4, roofCol, yaw, 0, z.side * 0.06);
+            const [fxp, fzp] = at((this.wallOuter + 1.3) * z.side);
+            ch.gloss.addBox(fxp, yBase + 3.0, fzp, 0.22, 5.5, 0.22, pillarCol, yaw);
+            for (const sgn of [-1, 1]) {
+              const [plx, plz] = at(backLat + 0.7 * z.side, sgn * 3.6);
+              ch.gloss.addBox(plx, yBase + 2.8, plz, 0.24, 5.5, 0.24, pillarCol, yaw);
+              // Flags on poles along the roof ridge.
+              const [fpx, fpz] = at(roofLat, sgn * 3.9);
+              ch.gloss.addBox(fpx, yBase + 7.1, fpz, 0.07, 2.5, 0.07, '#dfe5ec', yaw);
+              const fc = FLAG_COLS[(Math.floor(i / 4) + (sgn > 0 ? 2 : 0)) % FLAG_COLS.length];
+              ch.gloss.addBox(fpx + fx * 0.55, yBase + 7.85, fpz + fz * 0.55, 0.06, 0.7, 1.1, fc, yaw);
+            }
+          }
         }
       }
     }
@@ -551,6 +700,47 @@ export class TrackWorld {
         if (L.night) {
           ch.lights.addBox(px, y0 + 8.85, pz, 10.0, 0.2, 23.2, '#bfe6ff', tr.yaw[k]);
         }
+      }
+    }
+
+    // ---- pit wall, timing stand and debris fencing on the start straight ----
+    if (!tr.street && n > 120) {
+      const p0 = n - 32;
+      const p1 = n - 5;
+      for (let i = p0; i < p1; i++) {
+        const k = ((i % n) + n) % n;
+        const ch = this.chunkOf(k);
+        const y = tr.y[k];
+        const yaw = tr.yaw[k];
+        // Low concrete pit wall with painted top band.
+        const wLat = -(this.wallOuter + 0.55);
+        const wx = tr.x[k] + tr.rx[k] * wLat;
+        const wz = tr.z[k] + tr.rz[k] * wLat;
+        ch.gloss.addBox(wx, y + 0.58, wz, 0.34, 1.16, 2.6, L.night ? '#59637a' : '#e2e7ee', yaw);
+        ch.gloss.addBox(wx, y + 1.19, wz, 0.38, 0.1, 2.62, (i % 6 < 3) ? L.stripe : '#1f2736', yaw);
+        // Debris fence along the pit wall and the opposite barrier.
+        for (const sx of [-(this.wallOuter + 0.55), this.wallOuter + 0.55]) {
+          const fx0 = tr.x[k] + tr.rx[k] * sx;
+          const fz0 = tr.z[k] + tr.rz[k] * sx;
+          if (i % 2 === 0) ch.gloss.addBox(fx0, y + 1.9, fz0, 0.08, 2.0, 0.08, '#7f8898', yaw);
+          if (i % 3 === 0) {
+            ch.gloss.addBox(fx0, y + 2.82, fz0, 0.06, 0.07, 2.6 * 3, '#9aa4b4', yaw);
+          }
+        }
+      }
+      // Pit wall timing stand canopy.
+      const k = (n - 18) % n;
+      const ch = this.chunkOf(k);
+      const lat = -(this.wallOuter + 2.4);
+      const px = tr.x[k] + tr.rx[k] * lat;
+      const pz = tr.z[k] + tr.rz[k] * lat;
+      ch.gloss.addBox(px, tr.y[k] + 2.2, pz, 3.2, 0.16, 5.6, '#2b3345', tr.yaw[k]);
+      for (const off of [-2.4, 2.4]) {
+        ch.gloss.addBox(px - Math.sin(tr.yaw[k]) * off, tr.y[k] + 1.1, pz - Math.cos(tr.yaw[k]) * off, 0.1, 2.2, 0.1, '#8d96a6', tr.yaw[k]);
+      }
+      ch.gloss.addBox(px - tr.rx[k] * 0.9, tr.y[k] + 3.1, pz - tr.rz[k] * 0.9, 0.14, 1.4, 3.2, '#1a2130', tr.yaw[k]);
+      for (let b = -1; b <= 1; b++) {
+        ch.lights.addBox(px - tr.rx[k] * 0.98, tr.y[k] + 3.25, pz - tr.rz[k] * 0.98 + b * 0.9, 0.05, 0.32, 0.5, b === 0 ? '#7fe9ff' : '#ffd27a', tr.yaw[k]);
       }
     }
 
@@ -642,6 +832,127 @@ export class TrackWorld {
         ch.matte.addGeometry(ICO, composeMatrix(px, py + s * 0.35, pz, rng() * 6, rng() * 0.6, rng() * 6, s * 1.3, s * 0.8, s * 1.1), col);
       }
     }
+
+    // ---- marshal posts, tyre stacks, braking boards, light towers, bridge ---
+    const nProps = Math.max(14, Math.round(n / 170));
+    for (let p = 0; p < nProps; p++) {
+      const k = Math.round((p + 0.5) * (n / nProps)) % n;
+      const side = p % 2 === 0 ? 1 : -1;
+      if (tr.street && p % 3 === 0) continue;
+      const lat = side * (this.wallOuter + 3.1);
+      const px = tr.x[k] + tr.rx[k] * lat;
+      const pz = tr.z[k] + tr.rz[k] * lat;
+      if (!tr.isClearOfTrack(px, pz, this.wallOuter + 2.0)) continue;
+      const ch = this.chunkOf(k);
+      const y = tr.y[k];
+      const yaw = tr.yaw[k];
+      // Marshal post: small white hut with orange stripe, roof and flag.
+      ch.gloss.addBox(px, y + 1.1, pz, 1.7, 2.2, 2.0, L.night ? '#9aa3b2' : '#eef1f5', yaw);
+      ch.gloss.addBox(px, y + 1.95, pz, 1.8, 0.28, 2.1, '#ff7a1a', yaw);
+      ch.gloss.addBox(px, y + 2.34, pz, 2.2, 0.16, 2.5, L.night ? '#2a3348' : '#59616f', yaw);
+      ch.gloss.addBox(px - tr.rx[k] * 0.4 * side, y + 1.35, pz - tr.rz[k] * 0.4 * side, 0.1, 0.62, 0.9, L.night ? '#ffe9a8' : '#23344d', yaw);
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      ch.gloss.addBox(px + fx * 1.0, y + 2.6, pz + fz * 1.0, 0.06, 2.2, 0.06, '#e8edf3', yaw);
+      ch.gloss.addBox(px + fx * 1.0 + tr.rx[k] * side * 0.42, y + 3.45, pz + fz * 1.0 + tr.rz[k] * side * 0.42, 0.05, 0.62, 0.8, p % 3 === 0 ? '#ffd400' : '#ff7a1a', yaw);
+    }
+
+    // Braking boards before the biggest corners + tyre stacks on the outside.
+    let lastBoard = -999;
+    let lastStack = -999;
+    for (let k = 0; k < n; k += 3) {
+      if (Math.abs(tr.curv[k]) < 0.014) continue;
+      if (k - lastStack > 46) {
+        lastStack = k;
+        const sideOut = tr.curv[k] > 0 ? -1 : 1;
+        const lat = sideOut * (this.wallOuter + 1.5);
+        for (let st = 0; st < 3; st++) {
+          const kk = (k - st * 12 + n) % n;
+          const ch = this.chunkOf(kk);
+          const y = tr.y[kk];
+          const bx = tr.x[kk] + tr.rx[kk] * lat;
+          const bz = tr.z[kk] + tr.rz[kk] * lat;
+          if (!tr.isClearOfTrack(bx, bz, this.wallOuter + 0.8)) continue;
+          for (let stack = 0; stack < 3; stack++) {
+            for (let hi = 0; hi < 3; hi++) {
+              const col = (stack + hi) % 3 === 0 ? '#e3263b' : (stack + hi) % 3 === 1 ? '#f3f5f7' : '#15171c';
+              ch.gloss.addGeometry(TYRE_CYL, composeMatrix(bx - tr.rx[kk] * sideOut * stack * 0.9, y + 0.15 + hi * 0.27, bz - tr.rz[kk] * sideOut * stack * 0.9), L.night ? shade(col, 0.7) : col);
+            }
+          }
+        }
+      }
+      if (k - lastBoard > 80) {
+        lastBoard = k;
+        const sideOut = tr.curv[k] > 0 ? -1 : 1;
+        const dists = [170, 125, 85, 50];
+        for (let bi = 0; bi < dists.length; bi++) {
+          const kk = (((k - Math.round(dists[bi] / tr.ds)) % n) + n) % n;
+          const ch = this.chunkOf(kk);
+          const bx = tr.x[kk] + tr.rx[kk] * sideOut * (this.wallOuter + 2.6);
+          const bz = tr.z[kk] + tr.rz[kk] * sideOut * (this.wallOuter + 2.6);
+          if (!tr.isClearOfTrack(bx, bz, this.wallOuter + 1.2)) continue;
+          const y = tr.y[kk];
+          const yaw = tr.yaw[kk];
+          ch.gloss.addBox(bx, y + 0.9, bz, 0.14, 1.1, 1.5, '#f1f4f8', yaw);
+          const bars = 4 - bi;
+          for (let b = 0; b < bars; b++) {
+            ch.gloss.addBox(bx, y + 0.55 + b * 0.22, bz, 0.18, 0.14, 1.25, '#e3263b', yaw);
+          }
+          ch.gloss.addBox(bx, y + 0.2, bz, 0.16, 0.4, 0.16, '#6b7381', yaw);
+        }
+      }
+    }
+
+    // Floodlight towers (every venue has a few; night venues get lit heads).
+    const nTowers = quality < 1 ? 5 : 8;
+    for (let t = 0; t < nTowers; t++) {
+      const k = Math.round((t + 0.35) * (n / nTowers)) % n;
+      const side = t % 2 === 0 ? 1 : -1;
+      const lat = side * (this.wallOuter + 6.5);
+      const px = tr.x[k] + tr.rx[k] * lat;
+      const pz = tr.z[k] + tr.rz[k] * lat;
+      if (!tr.isClearOfTrack(px, pz, this.wallOuter + 3.0)) continue;
+      const ch = this.chunkOf(k);
+      const y = tr.y[k];
+      const yaw = tr.yaw[k];
+      const poleCol = L.night ? '#5c667a' : '#8d96a5';
+      ch.gloss.addBox(px, y + 7.8, pz, 0.42, 15.6, 0.42, poleCol, yaw);
+      ch.gloss.addBox(px, y + 0.5, pz, 1.3, 0.7, 1.3, '#6b7484', yaw);
+      // Head frame tilted toward the track.
+      const hx = px - tr.rx[k] * side * 0.8;
+      const hz = pz - tr.rz[k] * side * 0.8;
+      ch.gloss.addBox(hx, y + 15.9, hz, 4.8, 0.34, 0.6, '#333c4e', yaw);
+      for (let l = 0; l < 5; l++) {
+        const off = -1.9 + l * 0.95;
+        // Light panels spaced along the lateral axis of the head box.
+        const panX = hx + tr.rx[k] * off;
+        const panZ = hz + tr.rz[k] * off;
+        if (L.night) ch.lights.addBox(panX, y + 15.55, panZ, 0.78, 0.22, 0.5, '#e8f3ff', yaw);
+        else ch.gloss.addBox(panX, y + 15.55, panZ, 0.78, 0.22, 0.5, '#dfe8f4', yaw);
+      }
+    }
+
+    // Overhead bridge (Suzuka and any circuit that declares entry.bridge).
+    if (Array.isArray(tr.entry?.bridge)) {
+      const [bs, bh] = tr.entry.bridge;
+      const k = ((Math.round(bs / tr.ds) % n) + n) % n;
+      const ch = this.chunkOf(k);
+      const y = tr.y[k];
+      const yaw = tr.yaw[k];
+      const bridgeSpan = (this.wallOuter + 5.5) * 2;
+      const cx = tr.x[k];
+      const cz = tr.z[k];
+      ch.gloss.addBox(cx, y + bh, cz, bridgeSpan, 0.42, 4.6, L.night ? '#8793a8' : '#d9dfe8', yaw);
+      ch.gloss.addBox(cx, y + bh + 0.34, cz, bridgeSpan, 0.82, 0.18, L.stripe, yaw);
+      // rails on both edges (local z +/- 2.2)
+      for (const off of [-2.2, 2.2]) {
+        ch.gloss.addBox(cx - Math.sin(yaw) * off, y + bh + 0.95, cz - Math.cos(yaw) * off, bridgeSpan, 0.75, 0.16, L.night ? '#323c52' : '#eef2f7', yaw);
+      }
+      for (const sx of [-1, 1]) {
+        const lat = sx * (this.wallOuter + 2.6);
+        ch.gloss.addBox(tr.x[k] + tr.rx[k] * lat, y + bh / 2, tr.z[k] + tr.rz[k] * lat, 0.85, bh, 1.7, L.night ? '#4a556c' : '#aeb7c4', yaw);
+      }
+    }
   }
 
   _addTree(ch, kind, x, y, z, s, rng) {
@@ -718,7 +1029,7 @@ export class TrackWorld {
       }
     }
     // grid slots (local +Z is behind the line)
-    for (let gp = 0; gp < 6; gp++) {
+    for (let gp = 0; gp < 20; gp++) {
       const z = 16 + gp * 8.5 + 2.4;
       const slot = gp % 2 === 0 ? -2.3 : 2.3;
       gb.addBox(slot, 0.024, z, 2.1, 0.012, 0.13, '#eef1f4');
@@ -855,7 +1166,7 @@ export class TrackWorld {
   }
 
   dispose() {
-    const shared = new Set([ICO, CONE]);
+    const shared = new Set([ICO, CONE, TYRE_CYL, TOWER_WHEEL, UNIT_CYL, UNIT_SPH, LANDMARK_CYL, LANDMARK_SPH]);
     this.group.traverse((o) => {
       if (o.isMesh) {
         if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose();

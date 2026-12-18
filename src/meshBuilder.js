@@ -12,6 +12,10 @@ const _euler = new THREE.Euler();
 const _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3();
 const _v = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _e1 = new THREE.Vector3();
+const _e2 = new THREE.Vector3();
+const _normalMatrix = new THREE.Matrix3();
 
 const colorCache = new Map();
 /** sRGB hex -> cached linear THREE.Color (ColorManagement handles conversion). */
@@ -28,6 +32,22 @@ export class MeshBuilder {
   constructor() {
     this.positions = [];
     this.colors = [];
+    this.normals = [];
+  }
+
+  /** Face normal for the triangle starting at vertex index `start`, pushed for all 3 vertices. */
+  _faceNormals(start) {
+    const p = this.positions;
+    const nrm = this.normals;
+    for (let t = start; t < p.length; t += 9) {
+      _e1.set(p[t + 3] - p[t], p[t + 4] - p[t + 1], p[t + 5] - p[t + 2]);
+      _e2.set(p[t + 6] - p[t], p[t + 7] - p[t + 1], p[t + 8] - p[t + 2]);
+      _n.crossVectors(_e1, _e2);
+      const len = _n.length();
+      if (len > 1e-9) _n.multiplyScalar(1 / len);
+      else _n.set(0, 1, 0);
+      nrm.push(_n.x, _n.y, _n.z, _n.x, _n.y, _n.z, _n.x, _n.y, _n.z);
+    }
   }
 
   _color(hex) {
@@ -46,24 +66,41 @@ export class MeshBuilder {
     const [r, g, b] = this._color(hex);
     const pos = this.positions;
     const col = this.colors;
+    const start = pos.length;
     for (let i = 0; i < 36; i++) {
       _v.set(BOX_POSITIONS[i * 3], BOX_POSITIONS[i * 3 + 1], BOX_POSITIONS[i * 3 + 2]).applyMatrix4(_matrix);
       pos.push(_v.x, _v.y, _v.z);
       col.push(r, g, b);
     }
+    this._faceNormals(start);
   }
 
-  /** Append any geometry transformed by a Matrix4, painted one flat colour. */
+  /** Append any geometry transformed by a Matrix4, painted one colour. Keeps original smooth normals. */
   addGeometry(geometry, matrix, hex) {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
     const attr = g.attributes.position;
+    const normAttr = g.attributes.normal;
     const [r, colG, b] = this._color(hex);
     const pos = this.positions;
     const col = this.colors;
-    for (let i = 0; i < attr.count; i++) {
-      _v.fromBufferAttribute(attr, i).applyMatrix4(matrix);
-      pos.push(_v.x, _v.y, _v.z);
-      col.push(r, colG, b);
+    const nrm = this.normals;
+    const start = pos.length;
+    if (normAttr) {
+      _normalMatrix.getNormalMatrix(matrix);
+      for (let i = 0; i < attr.count; i++) {
+        _v.fromBufferAttribute(attr, i).applyMatrix4(matrix);
+        pos.push(_v.x, _v.y, _v.z);
+        col.push(r, colG, b);
+        _n.fromBufferAttribute(normAttr, i).applyMatrix3(_normalMatrix).normalize();
+        nrm.push(_n.x, _n.y, _n.z);
+      }
+    } else {
+      for (let i = 0; i < attr.count; i++) {
+        _v.fromBufferAttribute(attr, i).applyMatrix4(matrix);
+        pos.push(_v.x, _v.y, _v.z);
+        col.push(r, colG, b);
+      }
+      this._faceNormals(start);
     }
     if (g !== geometry) g.dispose();
   }
@@ -73,20 +110,24 @@ export class MeshBuilder {
     const [r, g, bl] = this._color(hex);
     const pos = this.positions;
     const col = this.colors;
+    const start = pos.length;
     for (const p of [a, b, c, a, c, d]) {
       pos.push(p[0], p[1], p[2]);
       col.push(r, g, bl);
     }
+    this._faceNormals(start);
   }
 
   addTriangle(a, b, c, hex) {
     const [r, g, bl] = this._color(hex);
     const pos = this.positions;
     const col = this.colors;
+    const start = pos.length;
     for (const p of [a, b, c]) {
       pos.push(p[0], p[1], p[2]);
       col.push(r, g, bl);
     }
+    this._faceNormals(start);
   }
 
   /**
@@ -133,7 +174,11 @@ export class MeshBuilder {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    geo.computeVertexNormals();
+    if (this.normals.length === this.positions.length) {
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.normals, 3));
+    } else {
+      geo.computeVertexNormals();
+    }
     geo.computeBoundingSphere();
     geo.computeBoundingBox();
     return geo;

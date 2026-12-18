@@ -191,8 +191,8 @@ test('surfaces modify grip and drag', () => {
   assert.ok(coast(2) < coast(1) - 5, 'off-track drag slows the car more');
 });
 
-test('12 original cars with unique drivers and working setups', () => {
-  assert.ok(CARS.length >= 12, 'at least 12 cars');
+test('20 original cars with unique drivers and working setups', () => {
+  assert.ok(CARS.length >= 20, 'at least 20 cars');
   assert.equal(new Set(CARS.map((c) => c.id)).size, CARS.length, 'unique ids');
   assert.equal(new Set(CARS.map((c) => c.driver.code)).size, CARS.length, 'unique driver codes');
   assert.equal(new Set(CARS.map((c) => c.driver.number)).size, CARS.length, 'unique numbers');
@@ -214,7 +214,7 @@ test('12 original cars with unique drivers and working setups', () => {
     assert.ok(t100 !== null && t100 >= 2.0 && t100 <= 3.8, `${car.id} 0-100 ${t100}`);
   }
   const rivals = rivalCars(CARS[0].id);
-  assert.equal(rivals.length, 5);
+  assert.equal(rivals.length, 19);
   assert.ok(rivals.every((r) => r.car.id !== CARS[0].id));
   const applied = applyCarSetup(cfg, CARS[0]);
   assert.notEqual(applied, cfg, 'applyCarSetup returns a copy');

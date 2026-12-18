@@ -23,6 +23,7 @@ import { formatTime, formatLap, formatGap, medalTargets, MEDAL_META } from './ti
 import { DEFAULT_SETTINGS, normalizeSettings, saveSettings } from './settings.js';
 import { drawCircuitPreview, drawTurnIcon, upcomingIndicator } from './minimap.js';
 import { MODE_META } from './race.js';
+import { WEATHER_SETTINGS, TYRE_SETTINGS, weatherLabel, tyreLabel, TYRES } from './weather.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -95,6 +96,25 @@ const SETTINGS_SCHEMA = {
         },
         { key: 'autoDrs', label: 'Automatic DRS', hint: 'Opens the rear wing in DRS zones without a button press', type: 'toggle' },
         { key: 'racingLine', label: 'Racing line guide', hint: 'Shows a subtle suggested line on track', type: 'toggle' },
+      ],
+    },
+    {
+      title: 'Weather & tyres',
+      rows: [
+        {
+          key: 'weather',
+          label: 'Weather',
+          hint: 'Auto varies by venue. Pick a condition to force rain, fog or sunshine.',
+          type: 'segment',
+          options: WEATHER_SETTINGS.map((id) => [id, weatherLabel(id)]),
+        },
+        {
+          key: 'tyre',
+          label: 'Starting tyres',
+          hint: 'Auto fits the best compound for the weather. Soft is quick in the dry, wet tyres are essential in heavy rain.',
+          type: 'segment',
+          options: TYRE_SETTINGS.map((id) => [id, tyreLabel(id)]),
+        },
       ],
     },
   ],
@@ -327,6 +347,15 @@ export class UI {
       this.h('onStart', this.mode);
     });
     $('home-mute').addEventListener('click', () => this.h('onToggleMute'));
+    for (const id of ['home-weather-chip', 'home-tyre-chip']) {
+      const el = $(id);
+      if (el) {
+        el.addEventListener('click', () => {
+          this.sound('click', 0.7);
+          this.openSettings('gameplay');
+        });
+      }
+    }
     for (const el of document.querySelectorAll('[data-open-settings]')) {
       el.addEventListener('click', () => {
         this.sound('click', 0.7);
@@ -526,6 +555,16 @@ export class UI {
     const entry = circuitById(this.profile.circuitId) || CIRCUITS[0];
     $('home-car-name').textContent = car.team;
     $('home-circuit-name').textContent = `${entry.flag} ${entry.name}`;
+    const g = this.settings.gameplay || {};
+    const wSel = g.weather || 'auto';
+    const tSel = g.tyre || 'auto';
+    const wn = $('home-weather-name');
+    if (wn) wn.textContent = wSel === 'auto' ? 'Auto (venue)' : weatherLabel(wSel);
+    const tn = $('home-tyre-name');
+    if (tn) {
+      tn.textContent = tSel === 'auto' ? 'Auto (weather)' : tyreLabel(tSel);
+      tn.style.color = tSel === 'auto' ? '' : TYRES[tSel]?.color || '';
+    }
     $('stat-wins').textContent = this.profile.gpWins || 0;
     $('stat-golds').textContent = this.profile.golds || 0;
     const bestMap = this.profile.bestLaps || {};
@@ -1222,6 +1261,18 @@ export class UI {
     $('hud-lap-total').textContent = total === Infinity ? '/ ∞' : '/ ' + total;
     $('hud-target').textContent = mode === 'timeattack' ? `GOLD ${formatTime(session.track.targetLapS)}` : '';
     $('hud-code').textContent = session.player.driver.code;
+    const wx = session.weather || { icon: '', short: '', label: '' };
+    const ty = (session.player && TYRES[session.player.compound]) || { short: '', color: '' };
+    const hw = $('hud-weather');
+    if (hw) {
+      hw.textContent = `${wx.icon} ${wx.short}`;
+      hw.classList.toggle('wet', (wx.wetness || 0) > 0.25);
+    }
+    const ht = $('hud-tyre');
+    if (ht) {
+      ht.textContent = `TYRE ${ty.short}`;
+      ht.style.setProperty('--tyre-col', ty.color || '#ffd400');
+    }
     $('hud-last-lap').textContent = '';
     $('hud-banner').className = 'hud-banner';
     $('hud-toast').className = 'hud-toast';
@@ -1506,9 +1557,9 @@ export class UI {
       const rows = res.standings
         .map((r) => {
           const timeTxt = r.place === 1 ? formatTime(r.time) : formatGap(r.gapToWinner);
-          return `<tr class="${r.isPlayer ? 'player' : ''}">
+          return `<tr class="${r.isPlayer ? 'player' : ''}${r.isTeammate ? ' teammate' : ''}">
             <td class="r-pos${r.place === 1 ? ' p1' : ''}">${r.place}</td>
-            <td><span class="r-driver"><i class="r-bar" style="background:${r.color}"></i><span class="r-code">${escapeHtml(r.code)}</span> ${escapeHtml(r.name)}</span></td>
+            <td><span class="r-driver"><i class="r-bar" style="background:${r.color}"></i><span class="r-code">${escapeHtml(r.code)}</span> ${escapeHtml(r.name)}${r.isTeammate ? ' <span class="r-mate">TEAM-MATE</span>' : ''}</span></td>
             <td>${escapeHtml(r.team)}</td>
             <td>${r.finished ? timeTxt : `${formatTime(r.time)}*`}</td>
             <td>${r.bestLap != null ? formatLap(r.bestLap) : '—'}</td>
@@ -1545,6 +1596,16 @@ export class UI {
     if (ctx.newBest) chips.push(`<span class="medal-chip gold">${icon('sparkles')} New personal best</span>`);
     if (ctx.prevBest != null && !ctx.newBest) chips.push(`<span class="medal-chip">Previous best ${formatLap(ctx.prevBest)}</span>`);
     chips.push(`<span class="medal-chip">${icon('gauge')} Top ${res.topSpeedKmh} km/h</span>`);
+    if (res.weatherLabel) {
+      chips.push(`<span class="medal-chip">${res.weatherIcon || ''} ${escapeHtml(res.weatherLabel)}${res.wetness > 0.2 ? ' · wet track' : ''}</span>`);
+    }
+    if (res.tyreLabel) {
+      chips.push(`<span class="medal-chip"><i class="tyre-dot" style="background:${res.tyreColor || '#ffd400'}"></i> ${escapeHtml(res.tyreLabel)} tyres</span>`);
+    }
+    if (res.teammate) {
+      const tm = res.teammate;
+      chips.push(`<span class="medal-chip teammate-chip">${icon('trophy')} Team-mate ${escapeHtml(tm.code)}: P${tm.place}${tm.bestLap != null ? ' · ' + formatLap(tm.bestLap) : ''}</span>`);
+    }
     if (res.medal) chips.push(`<span class="medal-chip ${res.medal}">${icon(MEDAL_META[res.medal].icon)} ${MEDAL_META[res.medal].label} medal</span>`);
     sideHtml += `<div class="res-extra">${chips.join('')}</div>`;
     $('res-side').innerHTML = sideHtml;

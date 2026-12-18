@@ -5,8 +5,6 @@
 
 import * as THREE from 'three';
 import './style.css';
-import { Capacitor } from '@capacitor/core';
-import { StatusBar, Style } from '@capacitor/status-bar';
 import { RaceSession, MODE_META, getTrack } from './race.js';
 import { circuitById } from './track.js';
 import { TrackWorld } from './trackWorld.js';
@@ -34,19 +32,6 @@ const isTouch =
   ('ontouchstart' in window && navigator.maxTouchPoints > 0);
 document.body.classList.toggle('touch-device', !!isTouch);
 
-// ----------------------------------------------------------- native shell ---
-async function configureNative() {
-  if (!Capacitor.isNativePlatform()) return;
-  try {
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setOverlaysWebView({ overlay: true });
-    await StatusBar.hide();
-  } catch {
-    /* status bar plugin is optional */
-  }
-}
-configureNative();
-
 // -------------------------------------------------------- persisted state ---
 let settings = loadSettings();
 const profile = loadProfile();
@@ -56,16 +41,20 @@ if (!profile.bestCruise) profile.bestCruise = {};
 // --------------------------------------------------------------- renderer ---
 const canvas = document.getElementById('game');
 let quality = resolveQuality(settings.graphics.quality);
-let adaptScale = 1;
+let adaptScale = 1; // render-resolution multiplier, lowered by the thermal governor
 
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: quality === 'high',
+    // MSAA is the single biggest mobile GPU cost here; a sharp resolution cap
+    // plus the bloom-free pipeline looks cleaner and runs much cooler.
+    antialias: false,
     powerPreference: 'high-performance',
     alpha: false,
     stencil: false,
+    depth: true,
+    preserveDrawingBuffer: false,
   });
 } catch (err) {
   console.error('WebGL unavailable', err);
@@ -102,7 +91,17 @@ let fpsAccum = 0;
 let fpsValue = 60;
 let perfFrames = 0;
 let perfAccum = 0;
+let perfWindows = 0;
+let perfGoodWindows = 0;
 let lastResults = null;
+// Frame-rate governor: menus render at ~30 fps, racing at <=60 fps (the S25
+// display runs at 120 Hz, so this halves GPU work), paused/results render 0.
+const MENU_FPS = 30;
+const RACE_FPS = 60;
+let lastRenderAt = 0;
+let lastFpsAt = 0;
+const MIN_RENDER_SCALE = 0.5;
+const MAX_RENDER_SCALE = 1.0;
 
 function nextFrame() {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
@@ -116,7 +115,8 @@ function currentQuality() {
   return resolveQuality(settings.graphics.quality);
 }
 function particleAmount() {
-  return clamp(settings.graphics.particles * (quality === 'low' ? 0.55 : 1), 0.2, 1.6);
+  const tier = quality === 'low' ? 0.45 : quality === 'medium' ? 0.75 : 1;
+  return clamp(settings.graphics.particles * tier, 0.2, 1.3);
 }
 
 // ============================================================== SHOWROOM =====
@@ -150,16 +150,13 @@ function initShowroom() {
   key.position.set(3.6, 7.8, 5.6);
   key.target.position.set(0, 0.45, 0);
   menuScene.add(key, key.target);
-  const fill = new THREE.SpotLight(0x9cc4ff, 150, 46, 0.74, 0.85, 1.2);
+  const fill = new THREE.SpotLight(0x9cc4ff, 170, 46, 0.78, 0.85, 1.2);
   fill.position.set(-5.8, 5.4, -4.6);
   fill.target.position.set(0, 0.5, 0);
   menuScene.add(fill, fill.target);
-  const rimRed = new THREE.PointLight(0xff2d3f, 62, 22, 2);
+  const rimRed = new THREE.PointLight(0xff2d3f, 70, 24, 2);
   rimRed.position.set(-5.4, 2.5, 3.4);
   menuScene.add(rimRed);
-  const rimTeal = new THREE.PointLight(0x2ce0d0, 48, 22, 2);
-  rimTeal.position.set(5.6, 1.9, -3.8);
-  menuScene.add(rimTeal);
 
   // Floor + turntable.
   const floorGeo = new THREE.CircleGeometry(36, 48);
@@ -388,6 +385,7 @@ function disposeRace() {
   if (camera.parent) camera.parent.remove(camera);
   raceScene.fog = null;
   raceScene.background = null;
+  audio.setWeather(null);
   session = null;
   accumulator = 0;
 }
@@ -753,7 +751,7 @@ function rebuildWorldForQuality() {
     world.dispose();
     world = null;
   }
-  world = new TrackWorld(track, { quality: currentQuality() });
+  world = new TrackWorld(track, { quality: currentQuality(), weather: session.weather });
   raceScene.add(world.group);
   const look = world.look;
   raceScene.fog = new THREE.Fog(look.fogColor, look.fogNear, look.fogFar);
@@ -969,14 +967,6 @@ function startRace(mode = 'gp') {
     cameraMode = CAMERA_MODES.includes(settings.gameplay.camera) ? settings.gameplay.camera : 'chase';
 
     quality = currentQuality();
-    world = new TrackWorld(track, { quality });
-    raceScene.add(world.group);
-    const look = world.look;
-    raceScene.fog = new THREE.Fog(look.fogColor, look.fogNear, look.fogFar);
-    raceScene.background = new THREE.Color(look.fogColor);
-    renderer.toneMappingExposure = look.exposure;
-    world.setRacingLine(!!settings.gameplay.racingLine);
-
     session = new RaceSession({
       mode: modeId,
       circuit: entry,
@@ -985,11 +975,21 @@ function startRace(mode = 'gp') {
       seed: 1 + Math.floor(Math.random() * 100000),
     });
     session.timer.resync(session.player.index);
+    world = new TrackWorld(track, { quality, weather: session.weather });
+    raceScene.add(world.group);
+    const look = world.look;
+    raceScene.fog = new THREE.Fog(look.fogColor, look.fogNear, look.fogFar);
+    raceScene.background = new THREE.Color(look.fogColor);
+    renderer.toneMappingExposure = look.exposure;
+    world.setRacingLine(!!settings.gameplay.racingLine);
+
     raceVfx = new VFX(raceScene, { particles: particleAmount() });
     raceVfx.attachCamera(camera);
     resize();
     raceVfx.setQuality(particleAmount());
     raceVfx.setViewportHeight(canvas.height);
+    raceVfx.setWeather(session.weather);
+    audio.setWeather(session.weather);
 
     raceCars = session.entries.map((e) => makeRaceCar(e, track));
     raceStarting = true;
@@ -1012,6 +1012,13 @@ function startRace(mode = 'gp') {
     snapRaceCamera();
     updateHud();
     lastFrame = performance.now();
+    lastRenderAt = 0;
+    perfAccum = 0;
+    perfFrames = 0;
+    perfWindows = 0;
+    perfGoodWindows = 0;
+    perfAccum = 0;
+    renderer.toneMappingExposure = look.exposure;
   } catch (err) {
     console.error('Apex GP failed to start the race:', err);
     disposeRace();
@@ -1050,6 +1057,10 @@ function resumeRace() {
   audio.setPaused(false);
   accumulator = 0;
   lastFrame = performance.now();
+  lastRenderAt = 0;
+  perfAccum = 0;
+  perfFrames = 0;
+  perfGoodWindows = 0;
 }
 
 function restartRace() {
@@ -1078,6 +1089,8 @@ function quitToMenu(screen = 'home') {
   showroom.pop = 0.5;
   menuCam.ready = false;
   lastFrame = performance.now();
+  lastRenderAt = 0;
+  adaptScale = Math.min(1, Math.max(adaptScale, 0.85));
 }
 
 function recoverPlayer() {
@@ -1136,27 +1149,64 @@ function handleAdaptiveQuality(dt) {
   if (state !== 'race') return;
   perfAccum += dt;
   perfFrames += 1;
-  if (perfAccum < 2.2) return;
+  if (perfAccum < 2.5) return;
   const avg = perfFrames / perfAccum;
   perfAccum = 0;
   perfFrames = 0;
-  if (avg < 42 && adaptScale > 0.66) {
-    adaptScale = Math.max(0.66, adaptScale - 0.12);
-    resize();
-  } else if (avg > 57 && adaptScale < 1) {
-    adaptScale = Math.min(1, adaptScale + 0.06);
-    resize();
+  perfWindows += 1;
+  if (avg < 47) {
+    perfGoodWindows = 0;
+    // Quick drop: high refresh phones that miss the 60 fps target are told
+    // to cut resolution immediately so the GPU can downclock sooner.
+    if (adaptScale > MIN_RENDER_SCALE) {
+      const step = avg < 38 ? 0.16 : 0.1;
+      adaptScale = Math.max(MIN_RENDER_SCALE, adaptScale - step);
+      resize();
+    }
+  } else if (avg > 58) {
+    perfGoodWindows += 1;
+    // Slow, cautious recovery: one step up only after ~10 s of headroom.
+    if (adaptScale < MAX_RENDER_SCALE && perfGoodWindows >= 4) {
+      perfGoodWindows = 0;
+      adaptScale = Math.min(MAX_RENDER_SCALE, adaptScale + 0.05);
+      resize();
+    }
+  } else {
+    perfGoodWindows = 0;
   }
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
+  // Nothing to draw while paused, on the results screen, hidden or failed.
+  // Skipping the WebGL submit entirely lets the GPU idle and the phone cool.
+  if (document.hidden || state === 'loading' || state === 'error' || state === 'paused' || state === 'results') {
+    lastRenderAt = now;
+    lastFrame = now;
+    return;
+  }
+  if (state !== 'menu' && state !== 'race') {
+    lastRenderAt = now;
+    lastFrame = now;
+    return;
+  }
+  if (state === 'menu' && ui && (ui.isOverlayOpen('overlay-settings') || ui.isOverlayOpen('overlay-layout'))) {
+    lastRenderAt = now;
+    lastFrame = now;
+    return;
+  }
+  const minInterval = 1000 / (state === 'menu' ? MENU_FPS : RACE_FPS);
+  // Small tolerance keeps a locked 60 Hz / 120 Hz vsync from skipping every
+  // other frame when the display refreshes slightly off the cap.
+  if (lastRenderAt && now - lastRenderAt < minInterval - 1.5) return;
+
   const rawDt = Math.max(0, (now - lastFrame) / 1000);
   lastFrame = now;
+  lastRenderAt = now;
   const dt = Math.min(rawDt, MAX_FRAME_DT);
   elapsedTime += dt;
 
-  // FPS meter (HUD + adaptive quality).
+  // FPS meter (rendered frames, HUD + adaptive quality).
   fpsFrames += 1;
   fpsAccum += rawDt;
   if (fpsAccum >= 0.5) {
@@ -1166,7 +1216,7 @@ function frame(now) {
     if (ui) ui.setFps(fpsValue, !!settings.graphics.showFps);
   }
 
-  if (state === 'menu' || state === 'loading') {
+  if (state === 'menu') {
     updateShowroom(dt);
     updateMenuCamera(dt);
     menuScene.updateMatrixWorld();
@@ -1174,22 +1224,19 @@ function frame(now) {
     return;
   }
 
-  if (state === 'error') return;
-
-  if (state === 'race') {
-    handleControlsFrames(dt);
-    handleAdaptiveQuality(dt);
-    if (finishTimer > 0) {
-      finishTimer -= dt;
-      if (finishTimer <= 0 && pendingResults && state === 'race') {
-        const res = pendingResults;
-        const ctx = resultsCtx || { newBest: false, prevBest: null };
-        pendingResults = null;
-        showResults(res, ctx);
-      }
+  // state === 'race'
+  handleControlsFrames(dt);
+  handleAdaptiveQuality(dt);
+  if (finishTimer > 0) {
+    finishTimer -= dt;
+    if (finishTimer <= 0 && pendingResults && state === 'race') {
+      const res = pendingResults;
+      const ctx = resultsCtx || { newBest: false, prevBest: null };
+      pendingResults = null;
+      showResults(res, ctx);
+      return;
     }
   }
-
   if (session) {
     updateRaceFrame(dt);
     renderer.render(raceScene, camera);
@@ -1207,12 +1254,14 @@ function resize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   const q = quality;
-  const base = Math.min(window.devicePixelRatio || 1, q === 'high' ? 2 : q === 'medium' ? 1.5 : 1);
-  const maxPix = q === 'high' ? 2.8e6 : q === 'medium' ? 1.9e6 : 1.15e6;
+  // Conservative pixel budgets tuned for sustained 60 fps racing without the
+  // S25 having to throttle: high ~1.9 MP, medium ~1.15 MP, low ~0.6 MP.
+  const base = Math.min(window.devicePixelRatio || 1, q === 'high' ? 1.75 : q === 'medium' ? 1.35 : 1.0);
+  const maxPix = q === 'high' ? 1.9e6 : q === 'medium' ? 1.15e6 : 0.62e6;
   let dpr = base * adaptScale;
   const pix = w * h * dpr * dpr;
   if (pix > maxPix) dpr *= Math.sqrt(maxPix / pix);
-  dpr = Math.max(0.55, dpr);
+  dpr = Math.max(0.45, dpr);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   if (raceVfx) raceVfx.setViewportHeight(canvas.height);
@@ -1227,7 +1276,20 @@ window.addEventListener('orientationchange', () => {
   setTimeout(resize, 300);
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && state === 'race') pauseRace();
+  if (document.hidden) {
+    if (state === 'race') pauseRace();
+    audio.setPaused(true);
+  } else {
+    lastFrame = performance.now();
+    lastRenderAt = 0;
+    fpsAccum = 0;
+    fpsFrames = 0;
+    audio.setPaused(state === 'paused');
+  }
+});
+window.addEventListener('focus', () => {
+  lastFrame = performance.now();
+  lastRenderAt = 0;
 });
 window.addEventListener('pagehide', () => {
   saveSettings(settings);
@@ -1375,6 +1437,7 @@ async function boot() {
   ui.showScreen('home');
   audio.setMusic('paddock');
   lastFrame = performance.now();
+  lastRenderAt = 0;
   fpsAccum = 0;
   fpsFrames = 0;
   requestAnimationFrame(frame);

@@ -2,6 +2,7 @@
 
 import { loadJSON, saveJSON } from './storage.js';
 import { defaultLayout, normalizeLayout } from './layout.js';
+import { WEATHER_SETTINGS, TYRE_SETTINGS } from './weather.js';
 
 const SETTINGS_KEY = 'apexgp.v2.settings';
 const PROFILE_KEY = 'apexgp.v2.profile';
@@ -9,7 +10,7 @@ const PROFILE_KEY = 'apexgp.v2.profile';
 export const DEFAULT_SETTINGS = {
   audio: { master: 0.9, music: 0.5, sfx: 0.85, engine: 0.8, muted: false },
   graphics: { quality: 'auto', particles: 1.0, cameraShake: 0.85, speedFx: true, showFps: false },
-  gameplay: { camera: 'chase', autoDrs: true, racingLine: false, gridSize: 6 },
+  gameplay: { camera: 'chase', autoDrs: true, racingLine: false, weather: 'auto', tyre: 'auto', gridSize: 20 },
   assists: { steering: 0.4, autoBrake: true, stability: true },
   controls: { steering: 'buttons' },
   hud: { showSpeed: true, showLapTimes: true, showTower: true, showPrediction: true },
@@ -56,7 +57,9 @@ export function normalizeSettings(saved) {
   out.graphics.cameraShake = Math.min(1.2, Math.max(0, out.graphics.cameraShake));
   if (!['auto', 'low', 'medium', 'high'].includes(out.graphics.quality)) out.graphics.quality = 'auto';
   if (!['chase', 'far', 'hood', 'cockpit'].includes(out.gameplay.camera)) out.gameplay.camera = 'chase';
-  out.gameplay.gridSize = 6;
+  out.gameplay.gridSize = 20;
+  if (!WEATHER_SETTINGS.includes(out.gameplay.weather)) out.gameplay.weather = 'auto';
+  if (!TYRE_SETTINGS.includes(out.gameplay.tyre)) out.gameplay.tyre = 'auto';
   out.assists.steering = Math.min(1, Math.max(0, out.assists.steering));
   if (!['buttons', 'wheel'].includes(out.controls.steering)) out.controls.steering = 'buttons';
   return out;

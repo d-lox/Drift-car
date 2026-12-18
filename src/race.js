@@ -1,26 +1,31 @@
 // Race session logic for Apex GP: Cruise, Time Attack and Grand Prix.
 //
 // Pure game logic (no DOM / Three.js) so it can be unit-tested headlessly.
-// The player and five AI rivals all run the same VehiclePhysics model; the AI
-// uses the same envelope-based corner speed profile and line-following driver
+// The player and nineteen AI rivals all run the same VehiclePhysics model; the
+// AI uses the same envelope-based corner speed profile and line-following driver
 // that tools/build_circuits.py uses to estimate the reference lap times.
+// Weather and tyre compounds scale grip, AI pace and braking; the player's
+// team-mate's pace follows the player's own form during a Grand Prix.
 
 import { VehiclePhysics, clamp, moveToward } from './physics.js';
 import { Track, ENVELOPE, circuitById, wrapAngle } from './track.js';
-import { carPhysicsConfig, rivalCars, carRating } from './cars.js';
+import { carPhysicsConfig, rivalCars, teammateOf } from './cars.js';
 import { LapTimer, medalFor } from './timing.js';
 import { resolveWalls, resolveField } from './collision.js';
+import { resolveWeather, resolveTyre, bestTyre, tyreGrip, compoundPace, TYRES } from './weather.js';
 
 export const COUNTDOWN_LIGHTS = 5;
 export const LIGHT_INTERVAL = 0.8;
 export const COUNTDOWN_TIME = COUNTDOWN_LIGHTS * LIGHT_INTERVAL;
 export const MODE_LAPS = { cruise: Infinity, timeattack: 3, gp: 3 };
-export const GRID_SIZE = 6;
+export const GRID_SIZE = 20;
+/** How much the player's form can lift or hold back their team-mate's pace. */
+export const TEAMMATE_FORM_SWING = 0.06;
 
 export const MODE_META = {
   cruise: { id: 'cruise', label: 'Cruise', tagline: 'Endless laps. No pressure.', laps: Infinity, icon: 'road' },
   timeattack: { id: 'timeattack', label: 'Time Attack', tagline: 'Three laps. Beat the clock.', laps: 3, icon: 'stopwatch' },
-  gp: { id: 'gp', label: 'Grand Prix', tagline: 'Three laps. Six cars. One winner.', laps: 3, icon: 'trophy' },
+  gp: { id: 'gp', label: 'Grand Prix', tagline: 'Three laps. Twenty cars. One winner.', laps: 3, icon: 'trophy' },
 };
 
 const trackCache = new Map();
@@ -95,7 +100,12 @@ export function speedProfile(track, envelope = ENVELOPE, { aBrake = 15.0, safety
   return profile;
 }
 
-function createEntry({ id, isPlayer, car, physics, track, gridPos, pace = 1, laneBase = 0 }) {
+function laneForGrid(i) {
+  const lanes = [-0.9, 0.9, -0.3, 0.3];
+  return lanes[i % lanes.length];
+}
+
+function createEntry({ id, isPlayer, car, physics, track, gridPos, pace = 1, laneBase = 0, compound = 'medium', isTeammate = false }) {
   const slot = track.gridSlot(gridPos);
   physics.reset(slot.x, slot.z, slot.yaw, 0);
   const loc = track.locate(slot.x, slot.z, -1, 0, 0);
@@ -107,6 +117,10 @@ function createEntry({ id, isPlayer, car, physics, track, gridPos, pace = 1, lan
     team: car.team,
     physics,
     pace,
+    basePace: pace,
+    isTeammate: !!isTeammate,
+    compound,
+    distKm: 0,
     laneBase,
     laneTarget: laneBase,
     gridPos,
@@ -166,18 +180,25 @@ export class RaceSession {
     this.placeTimer = 0;
 
     const track = this.track;
-    // Grand Prix: five rivals line up in grid slots 0..4 and the player starts P6.
-    // Cruise and Time Attack are solo sessions (no traffic).
+    const gameplay = settings?.gameplay || {};
+    // Weather + tyres: the player may pick a condition/compound explicitly or
+    // leave them on auto; the AI always fits the sensible tyre for the weather.
+    this.weatherSetting = gameplay.weather || 'auto';
+    this.tyreSetting = gameplay.tyre || 'auto';
+    this.weather = resolveWeather(this.circuit, this.weatherSetting, this.seed);
+    this.playerTyre = resolveTyre(this.tyreSetting, this.weather);
+    this.aiCompound = bestTyre(this.weather);
+
+    // Grand Prix: nineteen rivals line up in grid slots 0..18 and the player
+    // starts P20. Cruise and Time Attack are solo sessions (no traffic).
+    const mateSpec = teammateOf(playerCar.id);
     const rivals =
       this.mode === 'gp'
-        ? rivalCars(playerCar.id)
-            .map((r) => ({ ...r, pace: r.pace + ((carRating(r.car) - 86) * 0.0006) }))
-            .sort((a, b) => b.pace - a.pace)
+        ? rivalCars(playerCar.id).sort((a, b) => b.pace - a.pace || a.car.id.localeCompare(b.car.id))
         : [];
     const entries = [];
     rivals.forEach((r, i) => {
       const physics = new VehiclePhysics(carPhysicsConfig(r.car));
-      const laneBase = [-0.6, 0.6, -0.3, 0.3, 0][i];
       entries.push(
         createEntry({
           id: `rival-${i}`,
@@ -187,7 +208,9 @@ export class RaceSession {
           track,
           gridPos: i,
           pace: r.pace,
-          laneBase,
+          laneBase: laneForGrid(i),
+          compound: this.aiCompound,
+          isTeammate: !!(mateSpec && r.car.id === mateSpec.id),
         }),
       );
     });
@@ -201,10 +224,14 @@ export class RaceSession {
       gridPos: rivals.length,
       pace: 1,
       laneBase: 0,
+      compound: this.playerTyre.id,
     });
     entries.push(player);
     this.entries = entries;
     this.player = player;
+    this.playerTeammate = entries.find((e) => e.isTeammate) || null;
+    this.teammateForm = 0;
+    this._formRatio = 1;
     this.rivals = entries.filter((e) => !e.isPlayer);
     this.timer = new LapTimer({ totalLaps: this.totalLaps, mode: this.mode });
     this.timer.resync(player.index);
@@ -250,7 +277,13 @@ export class RaceSession {
 
     this.time += dt;
 
+    const pe = this.player;
+    const px = pe.physics.x;
+    const pz = pe.physics.z;
     this._stepPlayer(dt, input, events);
+    const moved = Math.hypot(pe.physics.x - px, pe.physics.z - pz);
+    if (Number.isFinite(moved) && moved < 100 * dt + 1) pe.distKm = (pe.distKm || 0) + moved / 1000;
+    this._updateTeamForm(pe, moved, dt);
     for (const e of this.rivals) this._stepAI(e, dt, events);
     if (this.phase === 'finished') return events;
 
@@ -269,6 +302,22 @@ export class RaceSession {
 
     this._updateStandings(events);
     return events;
+  }
+
+  /**
+   * Team-mate coordination: a smooth measure of how well the player is driving
+   * (pace vs. the reference lap) lifts or holds back the sister car's target
+   * pace, so a strong drive from you brings your team-mate forward with you.
+   */
+  _updateTeamForm(playerEntry, moved, dt) {
+    const mate = this.playerTeammate;
+    if (!mate) return;
+    const t = playerEntry.physics.telemetry;
+    const refSpeed = this.track.length / Math.max(30, this.circuit.targetLapS * 1.04);
+    const ratio = t.speed > 4 && !t.reversing ? clamp(moved / Math.max(1e-4, refSpeed * dt), 0.55, 1.3) : 0.6;
+    this._formRatio += (ratio - this._formRatio) * Math.min(1, dt / 5);
+    this.teammateForm = clamp((this._formRatio - 1) * 4, -1, 1);
+    mate.pace = mate.basePace * (1 + TEAMMATE_FORM_SWING * this.teammateForm);
   }
 
   _stepPlayer(dt, input, events) {
@@ -328,6 +377,7 @@ export class RaceSession {
       }
     }
 
+    const gripMult = tyreGrip(this.weather, e.compound, e.distKm);
     p.step(
       {
         throttle: throttleIn,
@@ -335,8 +385,8 @@ export class RaceSession {
         steer: steerIn,
         boost: input.boost ? 1 : 0,
         drs: drsInput,
-        grip: surf.grip,
-        drag: surf.drag,
+        grip: surf.grip * gripMult,
+        drag: surf.drag * (1 + 0.05 * this.weather.wetness),
       },
       dt,
     );
@@ -408,7 +458,8 @@ export class RaceSession {
 
     // Traffic awareness: pick a lane away from slower cars ahead and lift if close.
     let desiredLane = e.laneBase;
-    let targetV = this.profile.vLim[idx] * e.pace;
+    const wx = this.weather;
+    let targetV = this.profile.vLim[idx] * e.pace * wx.aiPace * compoundPace(e.compound, wx);
     if (!e.isPlayer) {
       for (const o of this.entries) {
         if (o === e) continue;
@@ -474,7 +525,16 @@ export class RaceSession {
     const { throttle, brake, steer, boost, drs, index: idx, loc } = this.aiInput(e, dt);
     const half = tr.halfWidth;
     const surf = tr.surfaceInput(loc.lateral);
-    p.step({ throttle, brake, steer, boost, drs, grip: surf.grip, drag: surf.drag }, dt);
+    const wx = this.weather;
+    const gripMult = tyreGrip(wx, e.compound, e.distKm);
+    const ax = p.x;
+    const az = p.z;
+    p.step(
+      { throttle, brake, steer, boost, drs, grip: surf.grip * gripMult, drag: surf.drag * (1 + 0.05 * wx.wetness) },
+      dt,
+    );
+    const moved = Math.hypot(p.x - ax, p.z - az);
+    if (Number.isFinite(moved) && moved < 100 * dt + 1) e.distKm = (e.distKm || 0) + moved / 1000;
 
     const w = resolveWalls(p, tr, idx);
     e.index = w ? w.index : idx;
@@ -575,6 +635,9 @@ export class RaceSession {
         time: estTime,
         gapToWinner: 0,
         grid: e.gridPos + 1,
+        finished: e.finished,
+        isTeammate: e.isTeammate,
+        compound: e.compound,
       };
     });
     // Guarantee a proper winner reference time for gaps.
@@ -582,7 +645,8 @@ export class RaceSession {
     for (const s of standings) s.gapToWinner = s.place === 1 ? 0 : Math.max(0, s.time - winnerTime);
 
     const playerRow = standings.find((s) => s.isPlayer);
-    const pad = (c) => String(c).padStart(2, '0');
+    const mateEntry = this.playerTeammate;
+    const mateRow = mateEntry ? standings.find((s) => s.isTeammate) : null;
     const results = {
       mode: this.mode,
       circuitId: this.circuit.id,
@@ -601,6 +665,25 @@ export class RaceSession {
       topSpeedKmh: Math.round(this.player.topSpeed * 3.6),
       medal: this.mode === 'timeattack' ? medalFor(timer.bestLap, this.track) : null,
       targetLap: this.track.targetLapS,
+      weatherId: this.weather.id,
+      weatherLabel: this.weather.label,
+      weatherIcon: this.weather.icon,
+      wetness: this.weather.wetness,
+      tyreId: this.player.compound,
+      tyreLabel: TYRES[this.player.compound]?.label || this.player.compound,
+      tyreShort: TYRES[this.player.compound]?.short || '',
+      tyreColor: TYRES[this.player.compound]?.color || '#ffd400',
+      teammate: mateRow
+        ? {
+            code: mateRow.code,
+            name: mateRow.name,
+            place: mateRow.place,
+            lapsDone: mateRow.lapsDone,
+            bestLap: mateRow.bestLap,
+            finished: mateRow.finished,
+          }
+        : null,
+      teammateForm: this.teammateForm,
       standings,
     };
     this.results = results;

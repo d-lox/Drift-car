@@ -233,8 +233,6 @@ small {
   background: rgba(12, 16, 24, 0.82);
   border: 1px solid var(--line);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -305,8 +303,6 @@ small {
   border: 1px solid var(--line);
   border-radius: 22px;
   box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 
 .btn {
@@ -390,8 +386,6 @@ small {
 }
 .icon-btn.glass {
   background: rgba(12, 16, 24, 0.62);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 .icon-btn.off {
   color: var(--muted);
@@ -575,8 +569,6 @@ small {
   text-align: left;
   background: rgba(11, 15, 23, 0.64);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   transition: transform 0.14s ease, border-color 0.2s, background 0.2s, box-shadow 0.2s;
   min-width: 0;
 }
@@ -697,8 +689,6 @@ small {
   text-align: left;
   background: rgba(12, 16, 24, 0.72);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   transition: background 0.15s, transform 0.12s;
 }
 .setup-chip:active {
@@ -758,8 +748,6 @@ small {
   border-radius: 14px;
   background: rgba(12, 16, 24, 0.7);
   border: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   min-width: 0;
 }
 .stat-tile .ic {
@@ -812,7 +800,6 @@ small {
   border-radius: 12px;
   background: rgba(12, 16, 24, 0.7);
   border: 1px solid var(--line);
-  backdrop-filter: blur(8px);
 }
 .garage-count b {
   font-size: 20px;
@@ -1004,8 +991,6 @@ small {
   color: var(--text);
   background: rgba(12, 16, 24, 0.72);
   border: 1px solid var(--line-strong);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
   pointer-events: auto;
   z-index: 2;
@@ -1042,8 +1027,6 @@ small {
 /* ---------------------------------------------------------------- CIRCUITS */
 #screen-circuits {
   background: linear-gradient(180deg, rgba(5, 8, 13, 0.9) 0%, rgba(6, 9, 15, 0.84) 100%);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   padding-bottom: calc(72px + var(--safe-b));
 }
 #screen-circuits .screen-head {
@@ -1209,8 +1192,6 @@ small {
 }
 .overlay.dim {
   background: radial-gradient(100% 100% at 50% 40%, rgba(8, 11, 18, 0.72), rgba(3, 5, 9, 0.88));
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 .overlay.open > .panel,
 .overlay.open > .layout-editor {
@@ -1474,7 +1455,8 @@ small {
 }
 .res-extra {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .medal-chip {
   display: inline-flex;
@@ -1987,8 +1969,6 @@ input[type='range']:disabled {
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.32), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   padding: 5px 11px 6px;
   pointer-events: none;
 }
@@ -2227,11 +2207,12 @@ input[type='range']:disabled {
 .hud-tower {
   position: absolute;
   right: calc(8px + var(--safe-r));
-  top: 37%;
+  top: 22%;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  width: clamp(86px, 15vw, 112px);
+  gap: 1px;
+  width: clamp(88px, 15vw, 116px);
+  max-height: 68%;
   pointer-events: none;
   z-index: 4;
 }
@@ -2252,16 +2233,14 @@ input[type='range']:disabled {
   grid-template-columns: 13px 3px 1fr auto;
   align-items: center;
   gap: 4px;
-  padding: 1.5px 4px 1.5px 3px;
-  border-radius: 6px;
-  background: rgba(8, 11, 18, 0.62);
+  padding: 0.5px 3px;
+  border-radius: 5px;
+  background: rgba(8, 11, 18, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.05);
-  font-size: clamp(8.5px, 1.5vmin, 10px);
+  font-size: clamp(7.5px, 1.35vmin, 9.5px);
   font-weight: 700;
   color: #c9d2e0;
   line-height: 1.25;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 .tower-row .t-pos {
   font-style: italic;
@@ -2304,8 +2283,6 @@ input[type='range']:disabled {
   background: linear-gradient(170deg, rgba(17, 22, 33, 0.84), rgba(7, 10, 16, 0.84));
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   z-index: 4;
   pointer-events: none;
 }
@@ -2414,8 +2391,6 @@ input[type='range']:disabled {
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
   white-space: nowrap;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 .mm-turn.hidden {
   display: none;
@@ -2471,8 +2446,6 @@ input[type='range']:disabled {
   background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.16), rgba(14, 19, 29, 0.46) 70%);
   border: 1.5px solid rgba(255, 255, 255, 0.26);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34), 0 1px 0 rgba(255, 255, 255, 0.16) inset;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   pointer-events: auto;
   touch-action: none;
   user-select: none;
@@ -3179,4 +3152,65 @@ input[type='range']:disabled {
 }
 .hud-lights.go i {
   background: radial-gradient(circle at 40% 35%, #2e3a44, #12171d 70%);
+}
+
+
+/* ---------------------------------------------------- v2.1 weather & tyres -- */
+.hud-weather {
+  color: #dfe9ff;
+}
+.hud-weather.wet {
+  color: #59c2ff;
+}
+.hud-tyre {
+  color: var(--tyre-col, #ffd400);
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tyre-col, #ffd400) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tyre-col, #ffd400) 55%, transparent);
+  letter-spacing: 0.1em;
+}
+.tyre-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+.results-table tr.teammate td {
+  background: rgba(44, 224, 208, 0.11);
+}
+.results-table .r-mate {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #05201d;
+  background: var(--teal);
+  vertical-align: middle;
+}
+.medal-chip.teammate-chip {
+  color: var(--teal);
+  border-color: rgba(44, 224, 208, 0.38);
+}
+#screen-home .home-setup {
+  max-width: min(760px, 96vw);
+}
+.setup-chip#home-weather-chip .chip-ic {
+  color: #8fc7ff;
+  background: rgba(88, 165, 255, 0.12);
+  border-color: rgba(88, 165, 255, 0.28);
+}
+.setup-chip#home-tyre-chip .chip-ic {
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.12);
+  border-color: rgba(255, 209, 102, 0.28);
+}
+#app[data-state='paused'] #game,
+#app[data-state='results'] #game {
+  /* static last frame underneath the overlay: no GPU redraws while reading */
+  filter: none;
 }

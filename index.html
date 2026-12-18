@@ -103,7 +103,7 @@
               </button>
               <button class="mode-card active" data-mode="gp" type="button">
                 <span class="mode-ic"><svg class="ic"><use href="#i-trophy" /></svg></span>
-                <span class="mode-copy"><b>Grand Prix</b><small>3 laps. 6 cars. One winner.</small></span>
+                <span class="mode-copy"><b>Grand Prix</b><small>3 laps. 20 cars. One winner.</small></span>
               </button>
             </div>
 
@@ -124,6 +124,16 @@
                 <span class="chip-copy"><small>CIRCUIT</small><b id="home-circuit-name">—</b></span>
                 <svg class="ic chev"><use href="#i-chevron-right" /></svg>
               </button>
+              <button class="setup-chip" id="home-weather-chip" type="button">
+                <span class="chip-ic"><svg class="ic"><use href="#i-sparkles" /></svg></span>
+                <span class="chip-copy"><small>WEATHER</small><b id="home-weather-name">Auto (venue)</b></span>
+                <svg class="ic chev"><use href="#i-chevron-right" /></svg>
+              </button>
+              <button class="setup-chip" id="home-tyre-chip" type="button">
+                <span class="chip-ic"><svg class="ic"><use href="#i-gauge" /></svg></span>
+                <span class="chip-copy"><small>START TYRES</small><b id="home-tyre-name">Auto (weather)</b></span>
+                <svg class="ic chev"><use href="#i-chevron-right" /></svg>
+              </button>
             </div>
           </div>
 
@@ -141,7 +151,7 @@
               <div class="eyebrow">GARAGE</div>
               <h2>Choose your machine</h2>
             </div>
-            <div class="garage-count"><b id="garage-index">01</b><span>/ 12</span></div>
+            <div class="garage-count"><b id="garage-index">01</b><span>/ 20</span></div>
           </header>
 
           <button class="carousel-arrow left" id="car-prev" type="button" aria-label="Previous car"><svg class="ic"><use href="#i-chevron-left" /></svg></button>
@@ -196,7 +206,7 @@
       <div id="hud" aria-hidden="true">
         <div class="hud-top">
           <div class="hud-card hud-pos">
-            <div class="pos-main"><span class="hud-label">POS</span><b id="hud-pos">6</b><span class="pos-total" id="hud-pos-total">/ 6</span></div>
+            <div class="pos-main"><span class="hud-label">POS</span><b id="hud-pos">20</b><span class="pos-total" id="hud-pos-total">/ 20</span></div>
             <div class="pos-lap"><span class="hud-label">LAP</span><b id="hud-lap">1</b><span class="pos-total" id="hud-lap-total">/ 3</span></div>
           </div>
           <div class="hud-card hud-time">
@@ -205,7 +215,7 @@
               <div><span class="hud-label">CURRENT LAP</span><b id="hud-lap-time">0:00.000</b></div>
               <div><span class="hud-label">BEST LAP</span><b id="hud-best">--:--.---</b></div>
             </div>
-            <div class="time-sub"><span id="hud-mode-tag">GRAND PRIX</span><span id="hud-last-lap"></span><span id="hud-target"></span></div>
+            <div class="time-sub"><span id="hud-mode-tag">GRAND PRIX</span><span id="hud-weather" class="hud-weather"></span><span id="hud-tyre" class="hud-tyre"></span><span id="hud-last-lap"></span><span id="hud-target"></span></div>
           </div>
           <div class="hud-card hud-ers">
             <div class="ers-row"><span class="hud-label">ERS</span><div class="ers-bar"><i id="hud-ers-fill"></i></div><b id="hud-ers-pct">100%</b></div>
