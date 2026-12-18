@@ -146,7 +146,7 @@ export class RaceSession {
    * @param {'cruise'|'timeattack'|'gp'} opts.mode
    * @param {object} opts.circuit  circuit entry from circuits.json
    * @param {object} opts.playerCar car from config/cars.json
-   * @param {object} [opts.settings] full settings object (uses gameplay.autoDrs)
+   * @param {object} [opts.settings] full settings object (uses gameplay.autoDrs and assists.*)
    * @param {number} [opts.seed]
    */
   constructor({ mode = 'gp', circuit, playerCar, settings = {}, seed = 1 } = {}) {
@@ -282,10 +282,51 @@ export class RaceSession {
     const surf = tr.surfaceInput(loc.lateral);
     const inZone = !!tr.drsZone[loc.index];
     const autoDrs = this.settings?.gameplay?.autoDrs !== false;
-    const throttleIn = clamp(Number(input.throttle ?? 0), 0, 1);
-    const brakeIn = clamp(Number(input.brake ?? 0), 0, 1);
-    const steerIn = clamp(Number(input.steer ?? 0), -1, 1);
+    let throttleIn = clamp(Number(input.throttle ?? 0), 0, 1);
+    let brakeIn = clamp(Number(input.brake ?? 0), 0, 1);
+    let steerIn = clamp(Number(input.steer ?? 0), -1, 1);
     const drsInput = inZone ? (autoDrs ? 1 : input.drs ? 1 : 0) : 0;
+
+    // Optional driving assists (Settings -> Gameplay -> Driving assists).
+    // They only nudge the driver's own inputs using the same clean lap driver
+    // the rivals use; the underlying physics model is untouched.
+    const assists = this.settings?.assists || {};
+    const steerAssist = clamp(Number(assists.steering ?? 0), 0, 1);
+    const autoBrake = assists.autoBrake === true;
+    const stability = assists.stability === true;
+    const prevT = p.telemetry;
+    e.assistsActive = false;
+    if ((steerAssist > 0.001 || autoBrake || stability) && !prevT.reversing && prevT.vLong > -1.0) {
+      const ai = this.aiInput(e, dt);
+      if (autoBrake && ai.brake > brakeIn) {
+        // Only slow the car down when the corner needs more braking than the
+        // driver is giving; lift the throttle while the assist brakes.
+        brakeIn = clamp(ai.brake, 0, 1);
+        if (ai.brake > 0.05) throttleIn = Math.min(throttleIn, ai.throttle);
+        e.assistsActive = true;
+      }
+      if (steerAssist > 0.001) {
+        steerIn = steerIn * (1 - steerAssist) + ai.steer * steerAssist;
+        e.assistsActive = true;
+      }
+      if (stability) {
+        const slip = Math.abs(prevT.slipDeg || 0);
+        if (slip > 8 && prevT.speed > 5) {
+          const k = clamp((slip - 8) / 16, 0, 0.7);
+          throttleIn *= 1 - k;
+          steerIn = steerIn * (1 - k) + ai.steer * k;
+          e.assistsActive = true;
+        }
+        if (prevT.wheelspin) {
+          throttleIn = Math.min(throttleIn, 0.6);
+          e.assistsActive = true;
+        }
+        if (prevT.lockup) {
+          brakeIn = Math.min(brakeIn, 0.65);
+          e.assistsActive = true;
+        }
+      }
+    }
 
     p.step(
       {

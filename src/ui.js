@@ -9,6 +9,7 @@ import {
   LAYOUT_ACTIONS,
   ACTION_META,
   MINIMAP_META,
+  WHEEL_META,
   clampButton,
   cloneLayout,
   presetLayout,
@@ -97,6 +98,41 @@ const SETTINGS_SCHEMA = {
       ],
     },
   ],
+  assists: [
+    {
+      title: 'Driving assists',
+      rows: [
+        {
+          key: 'steering',
+          label: 'Steering assist',
+          hint: 'Nudges your steering toward the racing line — 0% is pure manual, 100% is full help',
+          type: 'range',
+          min: 0,
+          max: 1,
+          step: 0.05,
+          pct: true,
+        },
+        { key: 'autoBrake', label: 'Auto braking', hint: 'Brakes automatically for corners when you are carrying too much speed', type: 'toggle' },
+        { key: 'stability', label: 'Stability control', hint: 'Eases throttle and steering when the car slides or locks up', type: 'toggle' },
+      ],
+    },
+    {
+      title: 'Tips',
+      rows: [
+        {
+          key: '_assistPreset',
+          label: 'Quick setup',
+          hint: 'Pick a starting point, then fine-tune the sliders and switches above',
+          type: 'actions',
+          actions: [
+            ['beginner', 'Beginner'],
+            ['balanced', 'Balanced'],
+            ['pro', 'Pro (off)'],
+          ],
+        },
+      ],
+    },
+  ],
   hud: [
     {
       title: 'On-screen displays',
@@ -114,6 +150,21 @@ const SETTINGS_SCHEMA = {
   ],
   controls: [
     {
+      title: 'Steering',
+      rows: [
+        {
+          key: 'steering',
+          label: 'Steering style',
+          hint: 'Arrow buttons or a detailed Formula 1 steering wheel you drag left and right',
+          type: 'segment',
+          options: [
+            ['buttons', 'Arrow buttons'],
+            ['wheel', 'F1 wheel'],
+          ],
+        },
+      ],
+    },
+    {
       title: 'Touch controls',
       rows: [],
     },
@@ -123,8 +174,9 @@ const SETTINGS_SCHEMA = {
 const QUICK_TIPS = `<div class="set-tips">
   <b>Keyboard:</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows drive · <kbd>Space</kbd> ERS boost ·
   <kbd>E</kbd> DRS · <kbd>R</kbd> recover car · <kbd>C</kbd> camera · <kbd>P</kbd> pause.<br />
-  <b>Touch:</b> steer with the left-hand arrows, gas and brake with the right-hand pedals. ERS and DRS can be
-  switched on or off in the layout editor. Steer buttons support sliding your thumb between them.
+  <b>Touch:</b> steer with the left-hand arrows or drag the optional F1 steering wheel, gas and brake with the
+  right-hand pedals. ERS and DRS can be switched on or off in the layout editor. New to racing? Try the
+  <b>Assists</b> tab — auto braking, steering assist and stability control make the car much easier to drive.
 </div>`;
 
 export class UI {
@@ -197,6 +249,13 @@ export class UI {
     $('app').dataset.state = state;
   }
 
+  /** Apply the selected touch steering style (arrow buttons or F1 wheel). */
+  applySteeringMode() {
+    const mode = this.settings?.controls?.steering === 'wheel' ? 'wheel' : 'buttons';
+    const app = $('app');
+    if (app) app.dataset.steering = mode;
+  }
+
   setMuted(muted) {
     this.settings.audio.muted = !!muted;
     const use = muted ? 'mute' : 'sound';
@@ -225,6 +284,7 @@ export class UI {
     this._buildPauseAndResults();
     this._buildLayoutEditor();
     this._bindButtons();
+    this.applySteeringMode();
     this.applyLayout(this.settings.layout);
     this.refreshProfile();
     this.applyHudSettings();
@@ -267,7 +327,6 @@ export class UI {
       this.h('onStart', this.mode);
     });
     $('home-mute').addEventListener('click', () => this.h('onToggleMute'));
-    $('hud-mute').addEventListener('click', () => this.h('onToggleMute'));
     for (const el of document.querySelectorAll('[data-open-settings]')) {
       el.addEventListener('click', () => {
         this.sound('click', 0.7);
@@ -528,7 +587,7 @@ export class UI {
   }
 
   openSettings(tab = null) {
-    if (tab && ['audio', 'graphics', 'gameplay', 'hud', 'controls'].includes(tab)) {
+    if (tab && ['audio', 'graphics', 'gameplay', 'assists', 'hud', 'controls'].includes(tab)) {
       this.settingsTab = tab;
       for (const x of $('settings-tabs').querySelectorAll('button')) x.classList.toggle('active', x.dataset.tab === tab);
     }
@@ -546,6 +605,41 @@ export class UI {
     return String(value);
   }
 
+  /** Infer which assist quick preset the current values correspond to. */
+  _assistPresetName() {
+    const a = this.settings.assists || {};
+    const st = Number(a.steering ?? 0);
+    if (a.autoBrake && a.stability && st >= 0.65) return 'beginner';
+    if (a.autoBrake && a.stability && st > 0.05) return 'balanced';
+    if (!a.autoBrake && !a.stability && st <= 0.05) return 'pro';
+    return 'custom';
+  }
+
+  _refreshAssistPresetButtons() {
+    const seg = $('settings-body')?.querySelector('[data-assist-preset]');
+    if (!seg) return;
+    const current = this._assistPresetName();
+    for (const b of seg.querySelectorAll('button')) b.classList.toggle('active', b.dataset.preset === current);
+  }
+
+  _applyAssistPreset(name) {
+    const a = this.settings.assists;
+    if (!a) return;
+    if (name === 'beginner') {
+      a.steering = 0.8;
+      a.autoBrake = true;
+      a.stability = true;
+    } else if (name === 'balanced') {
+      a.steering = 0.4;
+      a.autoBrake = true;
+      a.stability = true;
+    } else if (name === 'pro') {
+      a.steering = 0;
+      a.autoBrake = false;
+      a.stability = false;
+    }
+  }
+
   _rowHtml(tab, row) {
     const val = this.settings[tab][row.key];
     let control = '';
@@ -557,6 +651,12 @@ export class UI {
     } else if (row.type === 'segment') {
       control = `<div class="seg-control" data-key="${row.key}">${row.options
         .map(([v, label]) => `<button type="button" data-value="${v}" class="${val === v ? 'active' : ''}">${label}</button>`)
+        .join('')}</div>`;
+    } else if (row.type === 'actions') {
+      const opts = row.actions || [];
+      const current = this._assistPresetName();
+      control = `<div class="seg-control" data-assist-preset>${opts
+        .map(([v, label]) => `<button type="button" data-preset="${v}" class="${current === v ? 'active' : ''}">${label}</button>`)
         .join('')}</div>`;
     }
     return `<div class="set-row" data-row="${row.key}">
@@ -604,11 +704,20 @@ export class UI {
         sw.setAttribute('aria-checked', next ? 'true' : 'false');
         this.sound('toggle', 0.8);
         this._settingChanged(tab, key, next);
+        if (tab === 'assists') this._refreshAssistPresetButtons();
         return;
       }
       const segBtn = t.closest('.seg-control button');
       if (segBtn) {
         const seg = segBtn.closest('.seg-control');
+        if (seg.dataset.assistPreset != null) {
+          this._applyAssistPreset(segBtn.dataset.preset || segBtn.dataset.value);
+          this.persistSettings();
+          this.renderSettingsBody();
+          this.sound('toggle', 0.8);
+          this.h('onSettingsChange', 'assists', 'preset', segBtn.dataset.preset || '', this.settings);
+          return;
+        }
         if (seg.dataset.preset != null) {
           const n = Number(segBtn.dataset.fingers);
           applyFingerPreset(this.settings.layout, n);
@@ -645,6 +754,7 @@ export class UI {
       const valEl = inp.parentElement.querySelector('.val');
       if (valEl && row) valEl.textContent = this._controlValueText(row, value);
       this._settingChanged(tab, key, value);
+      if (tab === 'assists') this._refreshAssistPresetButtons();
     };
     body.onchange = (e) => {
       if (e.target && e.target.type === 'range') this.persistSettings();
@@ -655,6 +765,10 @@ export class UI {
     this.persistSettings();
     if (tab === 'hud') this.applyHudSettings();
     if (tab === 'audio' && key === 'muted') this.setMuted(!!value);
+    if (tab === 'controls' && key === 'steering') {
+      this.applySteeringMode();
+      if (this.editLayout) this.renderLayoutEditor();
+    }
     this.h('onSettingsChange', tab, key, value, this.settings);
   }
 
@@ -696,6 +810,17 @@ export class UI {
       mmEl.style.opacity = String(clamp(op + 0.12, 0.4, 1));
       mmEl.classList.toggle('hidden-item', mm.visible === false);
     }
+    const wheel = layout.wheel;
+    const wheelEl = $('steer-wheel');
+    if (wheel && wheelEl) {
+      wheelEl.style.left = `${wheel.x}%`;
+      wheelEl.style.top = `${wheel.y}%`;
+      wheelEl.style.width = `${wheel.size}vmin`;
+      wheelEl.style.fontSize = `${clamp(wheel.size * 0.085, 2.2, 6)}vmin`;
+      wheelEl.style.opacity = String(clamp(op + 0.06, 0.3, 1));
+      wheelEl.classList.toggle('hidden-item', wheel.visible === false);
+    }
+    this.applySteeringMode();
     this.syncLayoutEditorLive();
   }
 
@@ -721,6 +846,16 @@ export class UI {
       mmEl.style.width = `${mm.size}vmin`;
       mmEl.style.opacity = String(clamp(op + 0.12, 0.4, 1));
       mmEl.classList.toggle('hidden-item', mm.visible === false);
+    }
+    const wheel = this.editLayout.wheel;
+    const wheelEl = $('steer-wheel');
+    if (wheel && wheelEl) {
+      wheelEl.style.left = `${wheel.x}%`;
+      wheelEl.style.top = `${wheel.y}%`;
+      wheelEl.style.width = `${wheel.size}vmin`;
+      wheelEl.style.fontSize = `${clamp(wheel.size * 0.085, 2.2, 6)}vmin`;
+      wheelEl.style.opacity = String(clamp(op + 0.06, 0.3, 1));
+      wheelEl.classList.toggle('hidden-item', wheel.visible === false);
     }
   }
 
@@ -755,7 +890,8 @@ export class UI {
     $('layout-visible').addEventListener('click', () => {
       if (!this.editLayout || !this.selectedItem) return;
       const id = this.selectedItem;
-      const item = id === 'minimap' ? this.editLayout.minimap : this.editLayout.buttons[id];
+      const item = this._layoutItem(id);
+      if (!item) return;
       setItemVisible(this.editLayout, id, item.visible === false);
       this.sound('toggle', 0.7);
       const el = this.stage.querySelector(`.le-item[data-item="${id}"]`);
@@ -829,6 +965,7 @@ export class UI {
 
   _itemMeta(id) {
     if (id === 'minimap') return { label: MINIMAP_META.label, icon: MINIMAP_META.icon, kind: 'minimap' };
+    if (id === 'wheel') return { label: WHEEL_META.label, icon: WHEEL_META.icon, kind: 'wheel' };
     const m = ACTION_META[id];
     return { label: m.label, icon: m.icon, kind: 'button' };
   }
@@ -837,11 +974,12 @@ export class UI {
     const meta = this._itemMeta(id);
     const vmin = this._vmin();
     const wPx = (item.size / 100) * vmin;
-    const isMap = id === 'minimap';
-    const hPx = isMap ? wPx * 0.86 : wPx;
-    const font = isMap ? Math.max(8, wPx * 0.13) : Math.max(9, wPx * 0.3);
+    const isMap = meta.kind === 'minimap';
+    const isWheel = meta.kind === 'wheel';
+    const hPx = isMap ? wPx * 0.86 : isWheel ? wPx * 0.74 : wPx;
+    const font = isMap || isWheel ? Math.max(8, wPx * 0.5) : Math.max(9, wPx * 0.3);
     const hidden = item.visible === false;
-    return `<div class="le-item${isMap ? ' le-minimap' : ''}${selected ? ' selected' : ''}${hidden ? ' hidden-item' : ''}" data-item="${id}"
+    return `<div class="le-item${isMap ? ' le-minimap' : ''}${isWheel ? ' le-wheel' : ''}${selected ? ' selected' : ''}${hidden ? ' hidden-item' : ''}" data-item="${id}"
       style="left:${item.x}%;top:${item.y}%;width:${wPx}px;height:${hPx}px;font-size:${font}px">
       ${icon(meta.icon)}
       <span class="le-name">${escapeHtml(meta.label)}</span>
@@ -852,10 +990,13 @@ export class UI {
   renderLayoutEditor() {
     if (!this.editLayout) return;
     const L = this.editLayout;
-    let html = `<div class="stage-tip">Drag any button or the minimap to move it. Tap to select, then drag the corner handle to resize.</div>`;
+    const wheelMode = this.settings?.controls?.steering === 'wheel';
+    let html = `<div class="stage-tip">Drag any item to move it. Tap to select, then drag the corner handle to resize${wheelMode ? '. The steering wheel replaces the left / right arrow buttons.' : '.'}</div>`;
     for (const id of LAYOUT_ACTIONS) {
+      if (wheelMode && (id === 'steerLeft' || id === 'steerRight')) continue;
       html += this._layoutItemHtml(id, L.buttons[id], this.selectedItem === id);
     }
+    if (wheelMode) html += this._layoutItemHtml('wheel', L.wheel, this.selectedItem === 'wheel');
     html += this._layoutItemHtml('minimap', L.minimap, this.selectedItem === 'minimap');
     this.stage.innerHTML = html;
     // Finger preset buttons
@@ -868,18 +1009,27 @@ export class UI {
     this._updateEditorFooter();
   }
 
+  _layoutItem(id) {
+    if (!this.editLayout) return null;
+    if (id === 'minimap') return this.editLayout.minimap;
+    if (id === 'wheel') return this.editLayout.wheel;
+    return this.editLayout.buttons[id];
+  }
+
   _sizeEditorItem(id) {
     const L = this.editLayout;
     if (!L) return;
-    const item = id === 'minimap' ? L.minimap : L.buttons[id];
+    const item = this._layoutItem(id);
     const el = this.stage.querySelector(`.le-item[data-item="${id}"]`);
     if (!el || !item) return;
     const vmin = this._vmin();
     const wPx = (item.size / 100) * vmin;
-    const isMap = id === 'minimap';
+    const kind = this._itemMeta(id).kind;
+    const isMap = kind === 'minimap';
+    const isWheel = kind === 'wheel';
     el.style.width = `${wPx}px`;
-    el.style.height = `${isMap ? wPx * 0.86 : wPx}px`;
-    el.style.fontSize = `${isMap ? Math.max(8, wPx * 0.13) : Math.max(9, wPx * 0.3)}px`;
+    el.style.height = `${isMap ? wPx * 0.86 : isWheel ? wPx * 0.74 : wPx}px`;
+    el.style.fontSize = `${isMap || isWheel ? Math.max(8, wPx * 0.5) : Math.max(9, wPx * 0.3)}px`;
   }
 
   _updateEditorFooter(skipSizeSlider = false) {
@@ -898,15 +1048,16 @@ export class UI {
       return;
     }
     const meta = this._itemMeta(id);
-    const item = meta.kind === 'minimap' ? L.minimap : L.buttons[id];
+    const item = this._layoutItem(id);
+    if (!item) return;
     const hidden = item.visible === false;
     selEl.innerHTML = `Selected: <b>${escapeHtml(meta.label)}</b> · ${Math.round(item.x)}%, ${Math.round(item.y)}% · ${hidden ? 'hidden' : 'visible'}`;
     visBtn.disabled = false;
     visBtn.querySelector('use')?.setAttribute('href', hidden ? '#i-eye' : '#i-eye-off');
     visBtn.querySelector('span').textContent = hidden ? 'Show' : 'Hide';
     size.disabled = false;
-    const min = meta.kind === 'minimap' ? 10 : 8;
-    const max = meta.kind === 'minimap' ? 34 : 30;
+    const min = meta.kind === 'minimap' ? 10 : meta.kind === 'wheel' ? 26 : 8;
+    const max = meta.kind === 'minimap' ? 34 : meta.kind === 'wheel' ? 70 : 30;
     size.min = String(min);
     size.max = String(max);
     if (!skipSizeSlider) size.value = String(item.size);
@@ -940,8 +1091,8 @@ export class UI {
     e.preventDefault();
     const id = itemEl.dataset.item;
     this._selectLayoutItem(id);
-    const L = this.editLayout;
-    const item = id === 'minimap' ? L.minimap : L.buttons[id];
+    const item = this._layoutItem(id);
+    if (!item) return;
     const rect = this.stage.getBoundingClientRect();
     const isResize = !!(e.target.closest && e.target.closest('[data-handle]'));
     this.drag = {
@@ -977,7 +1128,8 @@ export class UI {
       const xPct = d.x0 + (dx / d.rect.width) * 100;
       const yPct = d.y0 + (dy / d.rect.height) * 100;
       setItemPosition(this.editLayout, d.id, xPct, yPct);
-      const item = d.id === 'minimap' ? this.editLayout.minimap : this.editLayout.buttons[d.id];
+      const item = this._layoutItem(d.id);
+      if (!item) return;
       d.el.style.left = `${item.x}%`;
       d.el.style.top = `${item.y}%`;
     } else {
@@ -1186,8 +1338,44 @@ export class UI {
     // Wrong-way warning.
     this._cls('hud-wrong', 'show', !!d.wrongWay);
 
+    // Detailed F1 steering wheel readouts (rotation, gear, speed, shift LEDs).
+    this.updateWheelHud(d.steer ?? 0, d.gear, d.speedKmh, d.rpmPct);
+
     // Upcoming turn cue under the minimap.
     this._updateTurnCue(d.turn, this.settings.hud.showPrediction);
+  }
+
+  updateWheelHud(steer = 0, gear = 0, speedKmh = 0, rpmPct = 0) {
+    const rot = $('wheel-rot');
+    if (rot) {
+      const angle = Math.round(clamp(Number(steer) || 0, -1, 1) * 78 * 10) / 10;
+      if (this._hudCache.wheelAngle !== angle) {
+        this._hudCache.wheelAngle = angle;
+        rot.style.transform = `rotate(${angle}deg)`;
+      }
+    }
+    const g = gear === 0 ? 'N' : gear === -1 ? 'R' : String(gear ?? 'N');
+    this._txt('wheel-gear', g);
+    this._txt('wheel-speed', String(Math.round(Number(speedKmh) || 0)));
+    const leds = $('wheel-leds');
+    if (leds) {
+      const lit = Math.round(clamp(Number(rpmPct) || 0, 0, 100) / 10);
+      if (this._hudCache.wheelLeds !== lit) {
+        this._hudCache.wheelLeds = lit;
+        leds.querySelectorAll('i').forEach((el, i) => {
+          el.classList.toggle('on', i < lit);
+          el.classList.toggle('red', i >= 7);
+        });
+      }
+    }
+    const wheelEl = $('steer-wheel');
+    if (wheelEl) {
+      const v = String(Math.round(clamp(Number(steer) || 0, -1, 1) * 100) / 100);
+      if (this._hudCache.wheelNow !== v) {
+        this._hudCache.wheelNow = v;
+        wheelEl.setAttribute('aria-valuenow', v);
+      }
+    }
   }
 
   _updateTurnCue(ind, show) {

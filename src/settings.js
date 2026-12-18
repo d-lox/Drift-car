@@ -10,6 +10,8 @@ export const DEFAULT_SETTINGS = {
   audio: { master: 0.9, music: 0.5, sfx: 0.85, engine: 0.8, muted: false },
   graphics: { quality: 'auto', particles: 1.0, cameraShake: 0.85, speedFx: true, showFps: false },
   gameplay: { camera: 'chase', autoDrs: true, racingLine: false, gridSize: 6 },
+  assists: { steering: 0.4, autoBrake: true, stability: true },
+  controls: { steering: 'buttons' },
   hud: { showSpeed: true, showLapTimes: true, showTower: true, showPrediction: true },
   layout: defaultLayout(),
 };
@@ -41,6 +43,8 @@ export function normalizeSettings(saved) {
     audio: mergeSection(d.audio, saved && saved.audio),
     graphics: mergeSection(d.graphics, saved && saved.graphics),
     gameplay: mergeSection(d.gameplay, saved && saved.gameplay),
+    assists: mergeSection(d.assists, saved && saved.assists),
+    controls: mergeSection(d.controls, saved && saved.controls),
     hud: mergeSection(d.hud, saved && saved.hud),
     layout: normalizeLayout(saved && saved.layout),
   };
@@ -53,6 +57,8 @@ export function normalizeSettings(saved) {
   if (!['auto', 'low', 'medium', 'high'].includes(out.graphics.quality)) out.graphics.quality = 'auto';
   if (!['chase', 'far', 'hood', 'cockpit'].includes(out.gameplay.camera)) out.gameplay.camera = 'chase';
   out.gameplay.gridSize = 6;
+  out.assists.steering = Math.min(1, Math.max(0, out.assists.steering));
+  if (!['buttons', 'wheel'].includes(out.controls.steering)) out.controls.steering = 'buttons';
   return out;
 }
 

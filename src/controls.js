@@ -3,8 +3,11 @@
 // Touch: listens on the #touch-layer container and maps every active pointer
 // to the control it started on (identified by [data-action]). Any number of
 // buttons can be held at once, so 2-, 3- and 4-finger layouts work naturally.
+// The optional F1 steering wheel (#steer-wheel) is driven by dragging a thumb
+// left / right across it.
 // Keyboard: arrows / WASD, Space = ERS boost, E or Shift = DRS, R = recover.
 
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const TOUCH_KEYS = new Set([
   'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW', 'KeyS',
   'KeyE', 'ShiftLeft', 'ShiftRight', 'KeyR', 'KeyC', 'KeyP', 'Escape', 'Enter', 'KeyM',
@@ -18,6 +21,12 @@ export class Controls {
     this.enabled = false;
     this.steer = 0; // smoothed -1..1
     this.steerTarget = 0;
+    this.wheelMode = false; // true = F1 steering wheel drives steering
+    this.wheelEl = null;
+    this.wheelPointer = null;
+    this.wheelStartX = 0;
+    this.wheelStartSteer = 0;
+    this.wheelTarget = 0;
     this.prevDrs = false;
     this.handlers = {};
     this._onDown = this._onDown.bind(this);
@@ -52,6 +61,9 @@ export class Controls {
       this.layer.removeEventListener('contextmenu', this._onContext);
     }
     this.layer = layer;
+    this.wheelEl = layer ? layer.querySelector('#steer-wheel') : null;
+    this.wheelPointer = null;
+    this.wheelTarget = 0;
     if (!layer) return;
     layer.addEventListener('pointerdown', this._onDown, { passive: false });
     layer.addEventListener('pointermove', this._onMove, { passive: false });
@@ -68,6 +80,8 @@ export class Controls {
       this.keys.clear();
       this.steer = 0;
       this.steerTarget = 0;
+      this.wheelPointer = null;
+      this.wheelTarget = 0;
       if (this.layer) {
         for (const el of this.layer.querySelectorAll('.is-pressed')) el.classList.remove('is-pressed');
       }
@@ -92,13 +106,31 @@ export class Controls {
     } catch {
       /* ignore */
     }
+    if (action === 'steer') {
+      // Steering wheel: remember where the thumb landed and the current lock.
+      this.wheelPointer = e.pointerId;
+      this.wheelStartX = e.clientX;
+      this.wheelStartSteer = this.steer;
+      this.wheelTarget = this.steer;
+      this.wheelEl?.classList.add('is-held');
+      this._emit('press', 'steer');
+      return;
+    }
     this.pointers.set(e.pointerId, action);
     this._refreshPressed();
     this._emit('press', action);
   }
 
   _onMove(e) {
-    if (!this.enabled || !this.pointers.has(e.pointerId)) return;
+    if (!this.enabled) return;
+    if (this.wheelPointer === e.pointerId) {
+      e.preventDefault();
+      const w = this.wheelEl && this.wheelEl.clientWidth ? this.wheelEl.clientWidth : 170;
+      const travel = Math.max(56, w * 0.36);
+      this.wheelTarget = clamp(this.wheelStartSteer + (e.clientX - this.wheelStartX) / travel, -1, 1);
+      return;
+    }
+    if (!this.pointers.has(e.pointerId)) return;
     // Sliding a finger from steer-left onto steer-right swaps the steering
     // action smoothly without lifting, like a virtual steering pad.
     const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -117,12 +149,29 @@ export class Controls {
   }
 
   _onUp(e) {
+    if (this.wheelPointer === e.pointerId) {
+      this.wheelPointer = null;
+      this.wheelTarget = 0;
+      this.wheelEl?.classList.remove('is-held');
+      return;
+    }
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.delete(e.pointerId);
     this._refreshPressed();
   }
 
+  /** Switch between arrow-button steering and the F1 steering wheel. */
+  setWheelMode(on) {
+    this.wheelMode = !!on;
+    if (!this.wheelMode) {
+      this.wheelPointer = null;
+      this.wheelTarget = 0;
+      this.wheelEl?.classList.remove('is-held');
+    }
+  }
+
   _isPressed(action) {
+    if (action === 'steer') return this.wheelPointer !== null;
     for (const a of this.pointers.values()) if (a === action) return true;
     switch (action) {
       case 'steerLeft':
@@ -171,6 +220,9 @@ export class Controls {
   _onBlur() {
     this.keys.clear();
     this.pointers.clear();
+    this.wheelPointer = null;
+    this.wheelTarget = 0;
+    this.wheelEl?.classList.remove('is-held');
     this._refreshPressed();
   }
 
@@ -182,8 +234,11 @@ export class Controls {
     const brake = this.enabled && this._isPressed('brake');
     const boost = this.enabled && this._isPressed('boost');
     const drs = this.enabled && this._isPressed('drs');
+    const wheelSteer = this.enabled && this.wheelPointer !== null ? this.wheelTarget : 0;
+    let steerTarget = (right ? 1 : 0) - (left ? 1 : 0);
+    if (this.wheelPointer !== null) steerTarget = wheelSteer;
     return {
-      steerTarget: (right ? 1 : 0) - (left ? 1 : 0),
+      steerTarget,
       throttle: throttle ? 1 : 0,
       brake: brake ? 1 : 0,
       boost,
@@ -202,7 +257,10 @@ export class Controls {
     if (this._isPressed('steerLeft') && this._isPressed('steerRight')) target = 0;
     // Return-to-centre is a bit quicker when only a tap happened; holding
     // gives the full rate. Exponential-ish approach with snap near zero.
-    const rate = target === 0 ? 5.5 : 3.2;
+    // The F1 wheel responds almost directly (like a real steering rack), while
+    // arrow buttons keep the gentler rate-limited feel.
+    const wheelLock = this.wheelMode || this.wheelPointer !== null;
+    const rate = target === 0 ? (wheelLock ? 9 : 5.5) : wheelLock ? 16 : 3.2;
     this.steer += (target - this.steer) * Math.min(1, rate * dt);
     if (Math.abs(this.steer) < 0.01 && target === 0) this.steer = 0;
     if (Math.abs(target) === 1 && Math.abs(this.steer) > 0.985) this.steer = target;

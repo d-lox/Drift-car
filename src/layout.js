@@ -2,7 +2,8 @@
 //
 // Every on-screen driving button has a position (x, y as % of the viewport,
 // the button's centre), a size (diameter in vmin) and a visibility flag. The
-// minimap is a layout item too, so it can be moved and resized anywhere.
+// minimap and the optional F1 steering wheel are layout items too, so they can
+// be moved and resized anywhere.
 
 export const LAYOUT_ACTIONS = ['steerLeft', 'steerRight', 'throttle', 'brake', 'boost', 'drs'];
 
@@ -16,6 +17,7 @@ export const ACTION_META = {
 };
 
 export const MINIMAP_META = { label: 'Minimap', icon: 'map' };
+export const WHEEL_META = { label: 'Steering wheel', icon: 'wheel' };
 
 const PRESETS = {
   2: {
@@ -45,6 +47,7 @@ const PRESETS = {
 };
 
 export const MINIMAP_DEFAULT = { x: 91, y: 27, size: 17, visible: true };
+export const WHEEL_DEFAULT = { x: 20, y: 68, size: 46, visible: true };
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -54,13 +57,28 @@ const num = (v, fallback) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+const flag = (v, fallback = true) => {
+  if (v === undefined) return fallback;
+  return v !== false && v !== 0 && v !== 'false';
+};
+
 export function clampButton(btn, fallback = { x: 50, y: 75, size: 16 }) {
   const b = btn || {};
   return {
     x: clamp(num(b.x, fallback.x), 5, 95),
     y: clamp(num(b.y, fallback.y), 8, 95),
     size: clamp(num(b.size, fallback.size), 8, 30),
-    visible: b.visible !== false && b.visible !== 0 && b.visible !== 'false',
+    visible: flag(b.visible, true),
+  };
+}
+
+export function clampWheel(btn, fallback = WHEEL_DEFAULT) {
+  const b = btn || {};
+  return {
+    x: clamp(num(b.x, fallback.x), 10, 90),
+    y: clamp(num(b.y, fallback.y), 24, 92),
+    size: clamp(num(b.size, fallback.size), 26, 70),
+    visible: flag(b.visible, true),
   };
 }
 
@@ -74,6 +92,7 @@ export function presetLayout(fingers = 3) {
     opacity: 0.82,
     buttons,
     minimap: { ...MINIMAP_DEFAULT },
+    wheel: { ...WHEEL_DEFAULT },
   };
 }
 
@@ -90,6 +109,7 @@ export function normalizeLayout(saved) {
     opacity: clamp(num(saved.opacity, base.opacity), 0.25, 1),
     buttons: {},
     minimap: { ...MINIMAP_DEFAULT },
+    wheel: { ...WHEEL_DEFAULT },
   };
   for (const id of LAYOUT_ACTIONS) {
     const s = saved.buttons && saved.buttons[id];
@@ -102,7 +122,7 @@ export function normalizeLayout(saved) {
       x: num(s.x, fallback.x),
       y: num(s.y, fallback.y),
       size: num(s.size, fallback.size),
-      visible: s.visible === undefined ? fallback.visible : s.visible !== false && s.visible !== 0 && s.visible !== 'false',
+      visible: s.visible === undefined ? fallback.visible : flag(s.visible, fallback.visible),
     };
     out.buttons[id] = clampButton(merged, fallback);
   }
@@ -112,8 +132,11 @@ export function normalizeLayout(saved) {
       x: clamp(num(m.x, MINIMAP_DEFAULT.x), 6, 94),
       y: clamp(num(m.y, MINIMAP_DEFAULT.y), 10, 92),
       size: clamp(num(m.size, MINIMAP_DEFAULT.size), 10, 34),
-      visible: m.visible !== false && m.visible !== 0 && m.visible !== 'false',
+      visible: flag(m.visible, true),
     };
+  }
+  if (saved.wheel && typeof saved.wheel === 'object') {
+    out.wheel = clampWheel(saved.wheel, WHEEL_DEFAULT);
   }
   return out;
 }
@@ -130,6 +153,10 @@ export function itemRect(item, vmin, kind, scale = 1) {
     const h = w * 0.82;
     return { x: item.x, y: item.y, w, h, size };
   }
+  if (kind === 'wheel') {
+    const w = (size * vmin) / 100;
+    return { x: item.x, y: item.y, w, h: w * 0.74, size };
+  }
   const d = (size * vmin) / 100;
   return { x: item.x, y: item.y, w: d, h: d, size };
 }
@@ -138,6 +165,9 @@ export function setItemPosition(layout, id, xPct, yPct) {
   if (id === 'minimap') {
     layout.minimap.x = clamp(xPct, 6, 94);
     layout.minimap.y = clamp(yPct, 10, 92);
+  } else if (id === 'wheel') {
+    layout.wheel.x = clamp(xPct, 10, 90);
+    layout.wheel.y = clamp(yPct, 24, 92);
   } else if (layout.buttons[id]) {
     layout.buttons[id].x = clamp(xPct, 5, 95);
     layout.buttons[id].y = clamp(yPct, 8, 95);
@@ -147,12 +177,14 @@ export function setItemPosition(layout, id, xPct, yPct) {
 
 export function setItemSize(layout, id, size) {
   if (id === 'minimap') layout.minimap.size = clamp(size, 10, 34);
+  else if (id === 'wheel') layout.wheel.size = clamp(size, 26, 70);
   else if (layout.buttons[id]) layout.buttons[id].size = clamp(size, 8, 30);
   return layout;
 }
 
 export function setItemVisible(layout, id, visible) {
   if (id === 'minimap') layout.minimap.visible = !!visible;
+  else if (id === 'wheel') layout.wheel.visible = !!visible;
   else if (layout.buttons[id]) layout.buttons[id].visible = !!visible;
   return layout;
 }

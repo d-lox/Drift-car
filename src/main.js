@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
-import { RaceSession, MODE_META } from './race.js';
+import { RaceSession, MODE_META, getTrack } from './race.js';
 import { circuitById } from './track.js';
 import { TrackWorld } from './trackWorld.js';
 import { createF1Car } from './car.js';
@@ -711,6 +711,7 @@ function updateHud() {
     wrongWay: e.wrongWay,
     tower: buildTower(),
     turn: ind,
+    steer: controls.steer,
   });
 }
 
@@ -769,6 +770,10 @@ function applySettingsFromUi(next, info = {}) {
   settings = next;
   if (ui) ui.settings = settings;
   saveSettings(settings);
+  controls.setWheelMode(settings.controls?.steering === 'wheel');
+  if (info.tab === 'controls' && info.key === 'steering') {
+    controls.steer = 0;
+  }
   audio.applySettings(settings.audio);
   quality = currentQuality();
   if (raceVfx) raceVfx.setQuality(particleAmount());
@@ -948,58 +953,79 @@ function startRace(mode = 'gp') {
   unlockAudio();
   audio.applySettings(settings.audio);
 
-  state = 'race';
-  ui.setState('race');
-  lastResults = null;
-  finishTimer = 0;
-  pendingResults = null;
-  resultsCtx = null;
-  scrape = 0;
-  scrapeSide = 1;
-  racePrevBest = profile.bestLaps[entry.id] ?? null;
-  cameraMode = CAMERA_MODES.includes(settings.gameplay.camera) ? settings.gameplay.camera : 'chase';
+  // Build the whole race before switching the UI into race state. If anything
+  // throws (missing circuit, WebGL resource failure, DOM mismatch) we land on
+  // the visible error screen instead of a half-started garage + dead HUD.
+  try {
+    const track = getTrack(entry);
+    if (!track) throw new Error(`Unknown circuit: ${entry.id}`);
+    lastResults = null;
+    finishTimer = 0;
+    pendingResults = null;
+    resultsCtx = null;
+    scrape = 0;
+    scrapeSide = 1;
+    racePrevBest = profile.bestLaps[entry.id] ?? null;
+    cameraMode = CAMERA_MODES.includes(settings.gameplay.camera) ? settings.gameplay.camera : 'chase';
 
-  const track = getTrack(entry);
-  quality = currentQuality();
-  world = new TrackWorld(track, { quality });
-  raceScene.add(world.group);
-  const look = world.look;
-  raceScene.fog = new THREE.Fog(look.fogColor, look.fogNear, look.fogFar);
-  raceScene.background = new THREE.Color(look.fogColor);
-  renderer.toneMappingExposure = look.exposure;
-  world.setRacingLine(!!settings.gameplay.racingLine);
+    quality = currentQuality();
+    world = new TrackWorld(track, { quality });
+    raceScene.add(world.group);
+    const look = world.look;
+    raceScene.fog = new THREE.Fog(look.fogColor, look.fogNear, look.fogFar);
+    raceScene.background = new THREE.Color(look.fogColor);
+    renderer.toneMappingExposure = look.exposure;
+    world.setRacingLine(!!settings.gameplay.racingLine);
 
-  session = new RaceSession({
-    mode: modeId,
-    circuit: entry,
-    playerCar: carById(profile.carId),
-    settings,
-    seed: 1 + Math.floor(Math.random() * 100000),
-  });
-  session.timer.resync(session.player.index);
-  raceVfx = new VFX(raceScene, { particles: particleAmount() });
-  raceVfx.attachCamera(camera);
-  resize();
-  raceVfx.setQuality(particleAmount());
-  raceVfx.setViewportHeight(canvas.height);
+    session = new RaceSession({
+      mode: modeId,
+      circuit: entry,
+      playerCar: carById(profile.carId),
+      settings,
+      seed: 1 + Math.floor(Math.random() * 100000),
+    });
+    session.timer.resync(session.player.index);
+    raceVfx = new VFX(raceScene, { particles: particleAmount() });
+    raceVfx.attachCamera(camera);
+    resize();
+    raceVfx.setQuality(particleAmount());
+    raceVfx.setViewportHeight(canvas.height);
 
-  raceCars = session.entries.map((e) => makeRaceCar(e, track));
-  raceStarting = true;
-  accumulator = 0;
-  controls.steer = 0;
-  controls.setEnabled(true);
-  controls.attach(touchLayer);
-  ui.prepareRace(session);
-  ui.setHudLights(0, false);
+    raceCars = session.entries.map((e) => makeRaceCar(e, track));
+    raceStarting = true;
+    accumulator = 0;
+    controls.steer = 0;
+    controls.setWheelMode(settings.controls?.steering === 'wheel');
+    controls.attach(touchLayer);
+    controls.setEnabled(true);
+    ui.prepareRace(session);
+    ui.setHudLights(0, false);
 
-  audio.setActive(true);
-  audio.setPaused(false);
-  audio.resetTelemetry();
-  audio.setMusic(musicForCircuit(entry));
-  camRig.ready = false;
-  snapRaceCamera();
-  updateHud();
-  lastFrame = performance.now();
+    state = 'race';
+    ui.setState('race');
+
+    audio.setActive(true);
+    audio.setPaused(false);
+    audio.resetTelemetry();
+    audio.setMusic(musicForCircuit(entry));
+    camRig.ready = false;
+    snapRaceCamera();
+    updateHud();
+    lastFrame = performance.now();
+  } catch (err) {
+    console.error('Apex GP failed to start the race:', err);
+    disposeRace();
+    raceStarting = false;
+    state = 'error';
+    ui.setState('error');
+    controls.setEnabled(false);
+    audio.setActive(false);
+    audio.setPaused(false);
+    const msg = document.getElementById('error-text');
+    if (msg) {
+      msg.textContent = `Apex GP could not start the race (${err && err.message ? err.message : 'unknown error'}). Please reopen the app and try again.`;
+    }
+  }
 }
 
 function pauseRace() {
@@ -1194,6 +1220,9 @@ function resize() {
 window.addEventListener('resize', () => {
   resize();
 });
+window.visualViewport?.addEventListener('resize', () => {
+  resize();
+});
 window.addEventListener('orientationchange', () => {
   setTimeout(resize, 300);
 });
@@ -1279,6 +1308,7 @@ function createUi() {
     },
   });
   controls.attach(touchLayer);
+  controls.setWheelMode(settings.controls?.steering === 'wheel');
   controls.on('press', () => unlockAudio());
   controls.on('pause', () => togglePauseKey());
   controls.on('recover', () => {
@@ -1297,12 +1327,16 @@ function createUi() {
   });
 }
 
-function showFatalError(err) {
+function showFatalError(err, message = '') {
   console.error(err);
   const app = document.getElementById('app');
   if (app) app.dataset.state = 'error';
   const msg = document.getElementById('error-text');
-  if (msg) msg.textContent = 'Apex GP could not start its 3D renderer on this device. Please make sure hardware acceleration is enabled and relaunch.';
+  if (msg) {
+    msg.textContent =
+      message ||
+      `Apex GP could not start its 3D renderer on this device (${err && err.message ? err.message : 'unknown error'}). Please make sure hardware acceleration is enabled and relaunch.`;
+  }
 }
 
 // ------------------------------------------------------------------- boot ----

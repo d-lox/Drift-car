@@ -14,7 +14,7 @@ import { RaceSession, MODE_LAPS, MODE_META, COUNTDOWN_LIGHTS, COUNTDOWN_TIME, GR
 import { LapTimer, formatTime, formatLap, formatGap, medalFor, medalTargets, MEDAL_META } from '../src/timing.js';
 import { resolveWalls, resolveField, resolveCarPair } from '../src/collision.js';
 import {
-  LAYOUT_ACTIONS, ACTION_META, defaultLayout, presetLayout, normalizeLayout, cloneLayout,
+  LAYOUT_ACTIONS, ACTION_META, WHEEL_META, defaultLayout, presetLayout, normalizeLayout, cloneLayout,
   clampButton, itemRect, setItemPosition, setItemSize, setItemVisible, applyFingerPreset,
 } from '../src/layout.js';
 import { DEFAULT_SETTINGS, DEFAULT_PROFILE, normalizeSettings, normalizeProfile, resolveQuality } from '../src/settings.js';
@@ -472,6 +472,36 @@ test('race: no rival or player ever leaves the world bounds or produces NaN', ()
   assert.equal(s.phase, 'finished', 'Monaco GP completes within 420 s');
 });
 
+test('assists: steering assist and auto braking keep a full-throttle car on the road', () => {
+  const circuit = circuitById('it-1922');
+  const car = carById('vulcano');
+  const plain = normalizeSettings({ assists: { steering: 0, autoBrake: false, stability: false } });
+  const helped = normalizeSettings({ assists: { steering: 1, autoBrake: true, stability: true } });
+
+  const run = (settings) => {
+    const s = new RaceSession({ mode: 'cruise', circuit, playerCar: car, settings });
+    let assistTicks = 0;
+    let offTicks = 0;
+    const dt = 1 / 60;
+    for (let i = 0; i < Math.round(55 / dt); i++) {
+      const evs = s.update(dt, { throttle: 1, brake: 0, steer: 0, boost: 0, drs: 0 });
+      assert.ok(Array.isArray(evs));
+      if (s.player.assistsActive) assistTicks++;
+      if (s.player.offTrack) offTicks++;
+    }
+    return { s, assistTicks, offTicks };
+  };
+
+  // Full throttle with no steering input crashes off the road when assist is off,
+  // while full steering + auto-brake help steers and slows the car through corners.
+  const noHelp = run(plain);
+  const withHelp = run(helped);
+  assert.equal(noHelp.assistTicks, 0, 'no assist activity when assists are disabled');
+  assert.ok(withHelp.assistTicks > 60, 'auto brake / steering assist activates through the lap');
+  assert.ok(withHelp.s.player.physics.telemetry.speed > 5, 'assisted car is still driving');
+  assert.ok(withHelp.offTicks <= noHelp.offTicks, 'assists do not make the car leave the track more often');
+});
+
 // ------------------------------------------------------------------ layout ---
 test('layout: defaults, clamping, finger presets and normalisation', () => {
   const d = defaultLayout();
@@ -485,6 +515,8 @@ test('layout: defaults, clamping, finger presets and normalisation', () => {
   }
   assert.ok(LAYOUT_ACTIONS.filter((id) => d.buttons[id].visible).length >= 4, 'default preset shows the main controls');
   assert.ok(d.minimap && d.minimap.visible && d.minimap.size >= 10, 'minimap present');
+  assert.ok(d.wheel && d.wheel.visible && d.wheel.size >= 26 && d.wheel.size <= 70, 'steering wheel layout item present');
+  assert.ok(WHEEL_META.label && WHEEL_META.icon === 'wheel', 'wheel layout meta');
   assert.ok([2, 3, 4].includes(d.fingers));
   assert.ok(d.opacity >= 0.25 && d.opacity <= 1);
 
@@ -529,18 +561,41 @@ test('layout: defaults, clamping, finger presets and normalisation', () => {
   // itemRect is a positive rect inside the screen.
   const rect = itemRect({ x: 20, y: 40, size: 14 }, 800, 'button');
   assert.ok(rect.w > 0 && rect.h > 0 && rect.x >= 0 && rect.y >= 0);
+  const wheelRect = itemRect({ x: 20, y: 68, size: 46 }, 800, 'wheel');
+  assert.ok(wheelRect.w > wheelRect.h && wheelRect.h > 0, 'wheel keeps its F1 aspect ratio');
+
+  // Wheel item edits clamp to the wider wheel range.
+  const wl = cloneLayout(d);
+  setItemPosition(wl, 'wheel', 2, 5);
+  assert.ok(wl.wheel.x >= 10 && wl.wheel.y >= 24, 'wheel position clamped');
+  setItemSize(wl, 'wheel', 999);
+  assert.equal(wl.wheel.size, 70);
+  setItemSize(wl, 'wheel', 1);
+  assert.equal(wl.wheel.size, 26);
+  setItemVisible(wl, 'wheel', false);
+  assert.equal(wl.wheel.visible, false);
+  const normWheel = normalizeLayout({ wheel: { x: 'bad', y: null, size: 500, visible: false } });
+  assert.equal(normWheel.wheel.size, 70);
+  assert.ok(Number.isFinite(normWheel.wheel.x) && Number.isFinite(normWheel.wheel.y));
+  assert.equal(normWheel.wheel.visible, false);
 });
 
 // ---------------------------------------------------------------- settings ---
 test('settings: sanitising, persistence shape and profile defaults', () => {
   const def = normalizeSettings(null);
-  assert.deepEqual(Object.keys(def).sort(), ['audio', 'gameplay', 'graphics', 'hud', 'layout']);
+  assert.deepEqual(Object.keys(def).sort(), ['assists', 'audio', 'controls', 'gameplay', 'graphics', 'hud', 'layout']);
   assert.equal(def.audio.master, DEFAULT_SETTINGS.audio.master);
   assert.equal(def.gameplay.gridSize, 6);
+  assert.equal(def.assists.autoBrake, true, 'new players get auto braking by default');
+  assert.equal(def.assists.stability, true, 'stability control on by default');
+  assert.ok(def.assists.steering > 0 && def.assists.steering <= 1, 'some steering assist by default');
+  assert.equal(def.controls.steering, 'buttons', 'arrow buttons are the default steering style');
   const dirty = normalizeSettings({
     audio: { master: 5, music: -2, sfx: 0.4, engine: 0.3, muted: true },
     graphics: { quality: 'ultra', particles: 99, cameraShake: 9, speedFx: false, showFps: true },
     gameplay: { camera: 'orbit', autoDrs: false, racingLine: true, gridSize: 99 },
+    assists: { steering: 9, autoBrake: false, stability: false },
+    controls: { steering: 'joystick' },
     hud: { showSpeed: false, showLapTimes: false, showTower: false, showPrediction: false },
     layout: { fingers: 4 },
   });
@@ -555,6 +610,15 @@ test('settings: sanitising, persistence shape and profile defaults', () => {
   assert.equal(dirty.gameplay.camera, 'chase');
   assert.equal(dirty.gameplay.autoDrs, false);
   assert.equal(dirty.gameplay.gridSize, 6);
+  assert.equal(dirty.assists.steering, 1, 'assist range clamped to 0..1');
+  assert.equal(dirty.assists.autoBrake, false);
+  assert.equal(dirty.assists.stability, false);
+  assert.equal(dirty.controls.steering, 'buttons', 'unknown steering style falls back to buttons');
+  const wheelPref = normalizeSettings({ controls: { steering: 'wheel' }, assists: { steering: 0, autoBrake: false, stability: false } });
+  assert.equal(wheelPref.controls.steering, 'wheel');
+  assert.equal(wheelPref.assists.steering, 0);
+  assert.equal(wheelPref.assists.autoBrake, false);
+  assert.equal(wheelPref.assists.stability, false);
   assert.equal(dirty.hud.showTower, false);
   assert.equal(dirty.layout.fingers, 4);
   assert.equal(resolveQuality('low'), 'low');
@@ -630,6 +694,19 @@ test('static: data files and UI markup stay in sync', () => {
   }
   const undef = [...used].filter((name) => !defined.has(name));
   assert.deepEqual(undef, [], 'all referenced icons exist in the SVG sprite');
+  // UI markup: detailed F1 steering wheel, settings access and menu-only nav.
+  for (const id of ['steer-wheel', 'wheel-rot', 'wheel-leds', 'wheel-gear', 'wheel-speed', 'hud-pause']) {
+    assert.ok(ids.has(id), `index.html has #${id}`);
+  }
+  assert.ok(html.includes('data-tab="assists"'), 'assists tab in settings');
+  assert.ok(html.includes('data-action="steer"'), 'steering wheel is wired to the controls layer');
+  assert.ok(!/data-state='race'\][^{]*#nav-bar/.test(readFileSync(path.join(ROOT, 'src', 'style.css'), 'utf8')), 'nav bar is not shown in race state');
+  const css = readFileSync(path.join(ROOT, 'src', 'style.css'), 'utf8');
+  assert.ok(css.includes("#app[data-state='menu']:not(.overlay-open) #nav-bar"), 'nav bar visible only in menus');
+  assert.ok(css.includes("#app[data-steering='wheel'] #steer-wheel"), 'steering wheel display follows steering style');
+  const conf = readFileSync(path.join(ROOT, 'tools', 'configure_android.py'), 'utf8');
+  assert.ok(conf.includes('enterImmersiveMode') && conf.includes('windowFullscreen') && conf.includes('shortEdges'), 'Android build configured for immersive fullscreen');
+
   // Circuit dataset metadata.
   const raw = JSON.parse(readFileSync(path.join(ROOT, 'src', 'data', 'circuits.json'), 'utf8'));
   assert.equal(raw.circuits.length, CIRCUITS.length);
