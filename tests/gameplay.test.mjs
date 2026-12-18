@@ -867,6 +867,9 @@ test('static: data files and UI markup stay in sync', () => {
   const worldSrc = readFileSync(path.join(ROOT, 'src', 'trackWorld.js'), 'utf8');
   const landSrc = readFileSync(path.join(ROOT, 'src', 'landmarks.js'), 'utf8');
   assert.ok(!/StatusBar|@capacitor\/status-bar/.test(mainSrc), 'no conflicting Capacitor StatusBar calls');
+  const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(pkg.dependencies.three && pkg.dependencies['@capacitor/core'] && pkg.dependencies['@capacitor/android'], 'runtime dependencies intact');
+  assert.ok(!pkg.dependencies['@capacitor/status-bar'], 'unused status-bar plugin removed');
   assert.ok(!/backdrop-filter|backdropFilter/.test(css), 'no expensive backdrop blur in CSS');
   assert.ok(mainSrc.includes('antialias: false'), 'WebGL antialias disabled for heat');
   assert.ok(mainSrc.includes('MENU_FPS') && mainSrc.includes('RACE_FPS'), 'menu/race frame cadence caps');
